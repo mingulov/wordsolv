@@ -32,6 +32,17 @@ files, offline use, the change from one version to the next, and a broken versio
 
 The dictionaries, the Contexto model and the letter networks are finished files in the repository. No update rebuilds them.
 
+## If the site gets another address
+
+Installed apps and saved games belong to the old address, and no browser moves them. So let the old address say goodbye:
+
+1. Publish the app at the new address.
+2. Put that address into the link in `docs/moved/index.html`.
+3. Publish only the two files of `docs/moved` at the old address, for at least a year. They remove the stored app, offer the
+   saved games as a file, and lead to the new address, where "Load a saved game" reads that file.
+
+A browser test installs the app and then puts these two files in its place, so they are known to work.
+
 ## Publishing a version
 
 1. Change `version` in `apps/web/package.json` (the app shows it in "О программе") and run `npm install`.

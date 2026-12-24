@@ -1,3 +1,4 @@
+import type { Observation } from './types'
 import { similarityTo, type VectorSet } from './vectors'
 
 /**
@@ -35,6 +36,32 @@ export function predictedRanks(vs: VectorSet, wordIndex: number, rankUniverse: n
     out[c] = lo + 1
   }
   return out
+}
+
+const MIN_WORDS_TO_JUDGE = 20
+
+/**
+ * How well the numbers of a finished game agree with our model, from -1 to 1: the rank correlation of both orders.
+ * Recorded games have 0.63 to 0.96, numbers of an unrelated model about 0. Null if there are too few words to tell.
+ */
+export function agreement(vs: VectorSet, cache: RankCache, answer: string, observations: readonly Observation[]): number | null {
+  const secret = vs.index.get(answer)
+  if (secret === undefined) return null
+  const predicted = cache.get(secret)
+  const pairs = observations.flatMap(({ word, feedback }): [number, number][] => {
+    const index = vs.index.get(word)
+    return index === undefined || index === secret ? [] : [[feedback.rank, predicted[index]]]
+  })
+  const n = pairs.length
+  if (n < MIN_WORDS_TO_JUDGE) return null
+  const places = (side: 0 | 1): number[] => {
+    const place: number[] = []
+    pairs.map((_, i) => i).sort((a, b) => pairs[a][side] - pairs[b][side]).forEach((i, at) => { place[i] = at })
+    return place
+  }
+  const [theirs, ours] = [places(0), places(1)]
+  const distance = theirs.reduce((sum, p, i) => sum + (p - ours[i]) ** 2, 0)
+  return 1 - (6 * distance) / (n * (n * n - 1))
 }
 
 /** Memoises predicted ranks per observed word. Adding a guess costs one matvec + one sort. */

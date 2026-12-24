@@ -61,17 +61,18 @@ async function load(urls: SemanticAssetUrls): Promise<Loaded> {
     ;[files, fresh] = await read(false) // a stored file is damaged: replace everything
     loaded = parse(files)
   }
-  if (cache) void store(cache, urls, files, fresh)
+  if (fresh.length > 0) void store(cache, urls, files, fresh)
   return loaded
 }
 
-async function store(cache: Cache, urls: SemanticAssetUrls, files: Files, fresh: (keyof SemanticAssetUrls)[]): Promise<void> {
+async function store(cache: Cache | null | undefined, urls: SemanticAssetUrls, files: Files, fresh: (keyof SemanticAssetUrls)[]): Promise<void> {
   try {
+    if (!cache) throw new Error('no cache storage')
     const current = Object.values(urls).map((u) => new URL(u, location.href).href)
     for (const old of await cache.keys()) if (!current.includes(old.url)) await cache.delete(old)
     await Promise.all(fresh.map((name) => cache.put(urls[name], new Response(files[name] as BodyInit))))
   } catch {
-    /* no room: it is downloaded again next time */
+    post({ id: latest, notKept: true })
   }
 }
 
@@ -82,7 +83,7 @@ self.onmessage = async ({ data: req }: MessageEvent<SemanticRequest>) => {
     const { vectors, ladder, cache, suggestable } = await loading
     await new Promise((resolve) => setTimeout(resolve)) // let newer requests in first
     if (req.id !== latest) return
-    post({ id: req.id, result: suggest({ state: req.state, vectors, profile: CONTEXTNO_RU, ladder, cache, suggestable, limit: req.limit }) })
+    post({ id: req.id, result: suggest({ state: req.state, refused: req.refused, vectors, profile: CONTEXTNO_RU, ladder, cache, suggestable, limit: req.limit }) })
   } catch (err) {
     loading = null // the next request tries again
     console.error(err)

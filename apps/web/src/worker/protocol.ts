@@ -4,6 +4,9 @@ export interface SuggestRequest {
   id: number
   type: 'suggest'
   state: GameState
+  /** See `withOwnWords`. */
+  refused: string[]
+  learned: string[]
   dictUrl: string
   m0Url: string
 }

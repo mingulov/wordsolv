@@ -37,7 +37,7 @@ Consumed as raw TypeScript (`"main": "src/index.ts"`) — there is no compile st
 
 Core data model:
 - **Pattern** (`pattern.ts`) — one guess's colors packed base-3 into a number, digit `i` = position `i`, `GRAY=0 YELLOW=1 GREEN=2`. `allGreen(len) = 3**len - 1` is how "solved" is detected everywhere.
-- **Dictionary** (`dictionary.ts`) — one flat `words` array with **T1** (frequency-ranked answer-priority words) first and **T2** (the rest, alphabetical) after; `t1Count` is the boundary. `boardView` filters T1 only and *transparently widens* to T1+T2 when T1 has no survivors. `answerWeight(index, t1Count)` is the frequency prior driving entropy weighting (T2 gets a flat 0.05 discount). Asset format is a one-line header + one word per line (`parseDictAsset`/`serializeDict`).
+- **Dictionary** (`dictionary.ts`) — one flat `words` array with **T1** (frequency-ranked answer-priority words) first and **T2** (the rest, alphabetical) after; `t1Count` is the boundary. `boardView` filters T1 only and *transparently widens* to T1+T2 when T1 has no survivors. `answerWeight(index, t1Count)` is the frequency prior driving entropy weighting (T2 gets a flat 0.05 discount). Asset format is a one-line header + one word per line (`parseDictAsset`/`serializeDict`). `withOwnWords` makes the dictionary of one user: `refused` words are never suggested, and own answers are appended at the very end (`ownCount`), so indexes, `t1Count` and `dictHash` stay valid for the book.
 - **GameState** (`types.ts`) — `guesses: string[]` shared across boards, plus per-board `feedback: Pattern[]` that must stay exactly the same length as `guesses`. `parseGameState` enforces that invariant; several call sites assume it. Optional: `hard` (one board; `allowedIn` in `filter.ts` limits the words) and `open` (boards that open one after another: the feedback of closed boards is unknown and stored as 0, so advice must always get `openPart(state)`).
 
 `suggest()` (`solver.ts`) picks a guess in three phases, in order:
@@ -103,16 +103,18 @@ Screenshots arrive by file, paste or Android's share menu (`public/sw-extra.js` 
 
 Saved data (`state/storage.ts`, `sessionStore.ts`, `semanticSession.ts`) outlives every version of the app, so keep it readable by older and newer ones: new `Session` fields are optional, unknown or newer entries stay untouched, and the storage keys, `storageVersion 1`, `schemaVersion 1` and the cache names never change. `useAutosave` saves every change at once and takes over what another window saved instead of overwriting it.
 
+What the user's games taught us is in the settings (`refused`, `learned`, `contextoRefused`) and goes to the workers with every request. `GameScreen` looks at each word once per visit (`seen`), so a word that the user removed from "My words" does not come back.
+
 A solver reply belongs to one exact `GameState` (`replyState` in `useSolver`): never combine its board data with another state.
 
 Deployment base path is derived at build time from `GITHUB_REPOSITORY` (`pagesBase()` in `vite.config.ts`): `/` for `*.github.io`, `/<repo>/` otherwise. Never hardcode a base; use `import.meta.env.BASE_URL` (see `dictUrlFor`).
 
 Games leave and enter the app as text (`ExportSheet`, `ImportSheet`, `state/importText.ts`), or inside a link (`#/load/<text>`, `state/link.ts`; a link may only open a game, never restore other data). The import must go on reading everything that the app has ever written: the text format, the JSON of older versions and the file of "Download my data".
 
-The command-line tools in `*/bin` and `*/tools` share `solver-core/bin/cli.ts`: it checks all options before anything runs, and `replaceFile` never leaves half a file.
+The command-line tools in `*/bin` and `*/tools` share `solver-core/bin/cli.ts`: it checks all options before anything runs, and `replaceFile` never leaves half a file. `solve --write` owns only the lines that begin with `#>`.
 
 `AboutDialog` names the authors of all data, which their licences demand. "Copy for a bug report" there (`state/report.ts`) has the version, the last errors and the open game; nothing is ever sent by itself.
 
 ## Docs
 
-`README.md` is for users, `UPDATING.md` for dependency updates and releases, `CHANGELOG.md` for every change that a user can notice. Each package has its own reference; keep it and `BENCHMARKS.md` current when the advice changes. `docs/superpowers/specs` holds the original designs. They explain why something was built and are not updated.
+`README.md` is for users, `UPDATING.md` for dependency updates and releases, `CHANGELOG.md` for every change that a user can notice. Each package has its own reference; keep it and `BENCHMARKS.md` current when the advice changes. `docs/moved` is the page for the old address if the site ever moves (tested in `pages.spec.ts`). `docs/superpowers/specs` holds the original designs. They explain why something was built and are not updated.

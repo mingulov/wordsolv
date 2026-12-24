@@ -9,6 +9,8 @@ export interface SemanticAssetUrls {
 export interface SemanticRequest {
   id: number
   state: SemanticState
+  /** Words that the game refused earlier. */
+  refused: string[]
   limit: number
   urls: SemanticAssetUrls
 }
@@ -19,4 +21,6 @@ export type SemanticReply = { id: number } & (
   | { error: 'network' | 'engine' }
   /** Bytes of the big data file received so far. */
   | { loaded: number }
+  /** The browser has no room for the data, so every visit downloads it again. */
+  | { notKept: true }
 )

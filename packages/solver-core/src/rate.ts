@@ -2,11 +2,8 @@ import type { OpeningBook } from './book'
 import type { Dictionary } from './dictionary'
 import { boardCandidatesOf, scoreAllWords, scoreWordAgainst } from './entropy'
 import { allowedIn } from './filter'
-import openersJson from './openers.json' with { type: 'json' }
-import { exactBest, openerKey } from './solver'
+import { exactBest, nextOpener } from './solver'
 import type { GameState, SolverOptions, Suggestion } from './types'
-
-const openers = openersJson as Record<string, string[]>
 
 export interface GuessRating {
   word: string
@@ -51,10 +48,7 @@ export function rateGuessRow(
   const mine =
     scored.find((s) => s.word === word) ?? scoreWordAgainst(word, undefined, unsolved, guessesLeft)
 
-  const seq = opts.disableOpeners ? undefined : openers[openerKey(state)]
-  const openerNext =
-    seq && row < seq.length && prefix.guesses.every((g, k) => g === seq[k]) ? seq[row] : null
-
+  const openerNext = nextOpener(prefix, dict, opts)
   const exact = openerNext === null ? exactBest(boards, guessesLeft, dict, opts, allowedIn(prefix)) : null
   const best = openerNext ?? exact?.word ?? scored[0].word
   const bestFrom = openerNext ? 'opener' : exact ? 'endgame' : 'entropy'

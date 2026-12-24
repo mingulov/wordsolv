@@ -16,12 +16,13 @@ vi.mock('./semantic.worker?worker', () => ({
 }))
 beforeEach(() => { workers.length = 0 })
 
+const NONE: string[] = []
 const state = (): SemanticState => ({ schemaVersion: 1, providerId: 'contextno-ru', observations: [], rejected: [] })
 const result = (bestRank: number): SemanticResult => ({ regime: 'exploit', bestRank, suggestions: [], unvectorised: [] })
 const reply = (data: SemanticReply): void => act(() => workers.at(-1)!.onmessage({ data }))
 
 it('shows the newest result, and never one that arrives late', () => {
-  const { result: hook, rerender } = renderHook(({ s }) => useSemanticSolver(s, 10), { initialProps: { s: state() } })
+  const { result: hook, rerender } = renderHook(({ s }) => useSemanticSolver(s, NONE, 10), { initialProps: { s: state() } })
   rerender({ s: state() })
   expect(workers[0].posted.map((m) => m.id)).toEqual([1, 2])
   expect(hook.current.busy).toBe(true)
@@ -31,7 +32,7 @@ it('shows the newest result, and never one that arrives late', () => {
 })
 
 it('shows progress, then a problem, and can try again', () => {
-  const { result: hook } = renderHook(() => useSemanticSolver(STATE, 10))
+  const { result: hook } = renderHook(() => useSemanticSolver(STATE, NONE, 10))
   reply({ id: 1, loaded: 5_000_000 })
   expect(hook.current.loaded).toBe(5_000_000)
   reply({ id: 1, error: 'network' })
@@ -43,7 +44,7 @@ it('shows progress, then a problem, and can try again', () => {
 })
 
 it('starts a new worker after a crash', () => {
-  const { result: hook } = renderHook(() => useSemanticSolver(STATE, 10))
+  const { result: hook } = renderHook(() => useSemanticSolver(STATE, NONE, 10))
   act(() => workers[0].onerror())
   expect(hook.current.error).toBe('engine')
   act(() => hook.current.retry())
@@ -52,3 +53,10 @@ it('starts a new worker after a crash', () => {
 })
 
 const STATE = state()
+
+it('says that the browser cannot keep the data, whenever that turns out', () => {
+  const { result: hook } = renderHook(() => useSemanticSolver(STATE, NONE, 10))
+  expect(hook.current.notKept).toBe(false)
+  reply({ id: 0, notKept: true })
+  expect(hook.current.notKept).toBe(true)
+})

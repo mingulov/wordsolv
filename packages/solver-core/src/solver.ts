@@ -12,6 +12,13 @@ export function openerKey(state: GameState): string {
   return `${state.language}-${state.wordLength}x${state.boardCount}`
 }
 
+/** The next word of the fixed opening, or null if the game has left it. */
+export function nextOpener(state: GameState, dict: Dictionary, opts: SolverOptions): string | null {
+  const words = opts.disableOpeners ? undefined : openers[openerKey(state)]
+  const word = words?.[state.guesses.length]
+  return word && !dict.refused?.has(word) && state.guesses.every((g, i) => g === words![i]) ? word : null
+}
+
 function validate(state: GameState): void {
   for (const g of state.guesses) {
     if (g.length !== state.wordLength) throw new Error(`guess "${g}" violates word length ${state.wordLength}`)
@@ -58,19 +65,16 @@ export function suggest(
   if (unsolved.length === 0) return { suggestions: [], boards: summaries }
 
   // Phase 1: fixed opener sequence, only while the game has followed it exactly.
-  if (!opts.disableOpeners) {
-    const seq = openers[openerKey(state)]
-    if (seq && state.guesses.length < seq.length && state.guesses.every((g, i) => g === seq[i])) {
-      const word = seq[state.guesses.length]
-      const opener: Suggestion = {
-        word,
-        score: 0,
-        source: 'opener',
-        isCandidateFor: boards.flatMap((bc, b) => (bc.candidates.includes(word) ? [b] : [])),
-      }
-      const rest = suggestEntropy(state, dict, opts, book).filter((s) => s.word !== word)
-      return { suggestions: [opener, ...rest.slice(0, opts.topN - 1)], boards: summaries }
+  const word = nextOpener(state, dict, opts)
+  if (word) {
+    const opener: Suggestion = {
+      word,
+      score: 0,
+      source: 'opener',
+      isCandidateFor: boards.flatMap((bc, b) => (bc.candidates.includes(word) ? [b] : [])),
     }
+    const rest = suggestEntropy(state, dict, opts, book).filter((s) => s.word !== word)
+    return { suggestions: [opener, ...rest.slice(0, opts.topN - 1)], boards: summaries }
   }
 
   // Phase 2: exact endgame when the joint space is small enough.

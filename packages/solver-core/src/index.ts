@@ -1,7 +1,7 @@
 export { GRAY, YELLOW, GREEN, allGreen, patternToString, scoreGuess, stringToPattern, type Pattern } from './pattern'
 export { filterCandidates, keepsHints, matchesAll } from './filter'
 export {
-  answerWeight, boardView, makeDictionary, normalizeWord, parseDictAsset, serializeDict,
+  answerWeight, boardView, makeDictionary, normalizeWord, parseDictAsset, serializeDict, withOwnWords,
   type Dictionary,
 } from './dictionary'
 export {
@@ -24,6 +24,6 @@ export { djb2 } from './random'
 export { playGame, simulateGames, type SimResult, type Suggester } from './simulate'
 export { openerKey, suggest } from './solver'
 export {
-  findContradictions, GameFileError, gameFileTemplate, hasGuessLines, parseGameFile, serializeGameFile, unknownWords,
+  findContradictions, GameFileError, gameFileTemplate, hasGuessLines, parseGameFile, serializeGameFile, splitGames, unknownWords,
   type GameFileProblem, type ParsedGameFile,
 } from './gamefile'

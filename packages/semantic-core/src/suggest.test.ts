@@ -49,6 +49,15 @@ describe('suggest', () => {
     expect(r.suggestions[0]).toMatchObject({ word: 'w5', source: 'probe' })
   })
 
+  it('never suggests a word that an earlier game refused, but goes on exploring', () => {
+    const vectors = pool()
+    const input = { state: state([]), vectors, profile, ladder: ['w5', 'w6'], cache: new RankCache(vectors, 8), limit: 5 }
+    const words = suggest({ ...input, refused: ['w5', 'w0'] }).suggestions.map((s) => s.word)
+    expect(words[0]).toBe('w6')
+    expect(words).not.toContain('w5')
+    expect(words).not.toContain('w0')
+  })
+
   it('explore mode surfaces both probes and fit candidates, probes first, no duplicates', () => {
     const vectors = pool()
     const ladder = ['w4', 'w5', 'w6', 'w7']

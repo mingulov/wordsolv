@@ -3,6 +3,7 @@ import { useRef, useState } from 'react'
 import {
   newSemanticState, parsePaste, parseRank, parseWord, serializeState, type SemanticState,
 } from '@wordsolv/semantic-core'
+import { useSettings } from '../App'
 import { useI18n } from '../i18n'
 import { copyText } from '../state/clipboard'
 import { VECTORS_BYTES } from '../state/semanticAssets'
@@ -16,6 +17,9 @@ import { Sheet } from './Sheet'
 import { StorageWarning } from './StorageWarning'
 
 const SUGGEST_LIMIT = 10
+
+/** Below this, the numbers of a finished game are not those of our model any more (recorded games: 0.63 and more). */
+const OTHER_MODEL = 0.35
 
 /** How far the bar of a guess reaches: numbers matter by their size, not by their difference. */
 const nearness = (rank: number): number => Math.max(3, 100 * (1 - Math.log(rank) / Math.log(20_000)))
@@ -36,7 +40,8 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   const [confirmingNew, setConfirmingNew] = useState(false)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
 
-  const { result, busy, loaded, error, retry } = useSemanticSolver(session, SUGGEST_LIMIT)
+  const { settings: { contextoRefused }, update } = useSettings()
+  const { result, busy, loaded, error, notKept, retry } = useSemanticSolver(session, contextoRefused, SUGGEST_LIMIT)
 
   const saveStatus = useAutosave(session, {
     save: saveSemanticSession,
@@ -62,11 +67,19 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
     rejected: session.rejected.filter((r) => r !== w),
   })
 
+  /** Words that the game does not know are never suggested again, unless it accepts them later. */
+  const remember = ({ observations, rejected }: SemanticState): void => {
+    const known = new Set(observations.map((o) => o.word))
+    const words = [...new Set([...contextoRefused, ...rejected])].filter((w) => !known.has(w))
+    if (words.join() !== contextoRefused.join()) update({ contextoRefused: words })
+  }
+
   /** Put a word in its new place; if it was in the game already, this is a correction that can be undone. */
   const place = (w: string, next: SemanticState): void => {
     setFormError(null)
     setWord('')
     setRank('')
+    remember(next)
     if (isKnown(w)) change(next, t('semantic.corrected', { word: w }))
     else setSession(next)
   }
@@ -98,7 +111,10 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
       className="ico remove"
       data-testid={`remove-${w}`}
       aria-label={t('semantic.remove', { word: w })}
-      onClick={() => change(without(w), t('semantic.removed', { word: w }))}
+      onClick={() => {
+        update({ contextoRefused: contextoRefused.filter((r) => r !== w) })
+        change(without(w), t('semantic.removed', { word: w }))
+      }}
     >
       <Icon name="close" />
     </button>
@@ -114,6 +130,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
       setFormError(null)
       setPasteWarnings(parsed.ignored)
       const { state, added, replaced } = mergePaste(session, parsed.state)
+      remember(state)
       change(state, replaced ? t('semantic.pasteReplaced') : t('semantic.pasteMerged', { n: added }))
       setPasteText('')
       setDialog(null)
@@ -163,6 +180,8 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
 
       <StorageWarning status={saveStatus} />
       {solved && <p className="banner good" data-testid="semantic-solved">{t('semantic.solved')}</p>}
+      {(result?.agreement ?? 1) < OTHER_MODEL && <p className="banner warn" data-testid="other-model">{t('semantic.otherModel')}</p>}
+      {notKept && <p className="banner warn" data-testid="not-kept">{t('semantic.notKept')}</p>}
 
       <form
         className="semantic-form"

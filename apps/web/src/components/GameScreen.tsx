@@ -8,7 +8,7 @@ import { gameReducer, MAX_GUESSES, rowToColour, solveRowOf, type GameUIState } f
 import { certainColours, deadLetters } from '../state/position'
 import { canPastePicture, pastePictures, usePastedPictures } from '../state/pictures'
 import { loadSession, saveSession, startGame } from '../state/sessionStore'
-import { openingsKey } from '../state/settingsStore'
+import { wordsKey } from '../state/settingsStore'
 import { kindOf, type Session } from '../state/types'
 import { useAutosave } from '../state/useAutosave'
 import { useSolver } from '../worker/useSolver'
@@ -20,7 +20,7 @@ import { Entry } from './Entry'
 import { Icon } from './Icon'
 import { ExportSheet } from './ExportSheet'
 import { Notice, type NoticeContent } from './Notice'
-import { OpeningsSheet } from './OpeningsSheet'
+import { OwnWordsSheet } from './OwnWordsSheet'
 import { PaintPanel } from './PaintPanel'
 import { FileButton } from './FileButton'
 import { QualitySheet } from './QualitySheet'
@@ -30,6 +30,7 @@ import { Sheet } from './Sheet'
 import { StorageWarning } from './StorageWarning'
 
 const SUGGEST_DEBOUNCE_MS = 150
+const NONE: string[] = []
 /** With more boards than this, each one is only a small map of its colours. */
 const MAX_FULL_BOARDS = 4
 
@@ -45,7 +46,7 @@ interface Props {
 export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   const i18n = useI18n()
   const { t, n } = i18n
-  const { settings } = useSettings()
+  const { settings, update } = useSettings()
   const [ui, dispatch] = useReducer(gameReducer, { session, undone: [] } satisfies GameUIState)
   const { reply, replyState, progress, error, requestSuggest } = useSolver()
   const [typed, setTyped] = useState('')
@@ -55,14 +56,17 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   const [pictures, setPictures] = useState<Blob[] | null>(null)
   /** A word that is in the list already: entering it once more adds it anyway. */
   const repeated = useRef<string | null>(null)
-  /** Words the user was already told about. */
-  const unknown = useRef(new Set(session.state.guesses))
+  /** Words that were dealt with, one list per effect below. Those from before this visit never are. */
+  const seen = useRef({ unknown: new Set(session.state.guesses), learned: new Set(session.state.guesses), accepted: new Set(session.state.guesses) })
   /** The stored copy that this window knows. */
   const base = useRef(session.updatedAt)
 
   const { state, answers } = ui.session
-  /** What advice can be about. */
-  const part = useMemo(() => openPart(state), [state])
+  const { openings = NONE, refused = NONE, learned = NONE } = {
+    openings: settings.openings[wordsKey(state)], refused: settings.refused[wordsKey(state)], learned: settings.learned[wordsKey(state)],
+  }
+  /** What advice can be about. A new object, so new advice, also when the user's own words change. */
+  const part = useMemo(() => ({ ...openPart(state) }), [state, refused, learned])
   /** A practice game keeps the advice to itself until this many words were played. */
   const [hintAt, setHintAt] = useState(-1)
   const colouring = rowToColour(ui.session)
@@ -71,7 +75,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   // An answer can belong to an older position, for example right after Undo: never use its board data then.
   const current = replyState === part ? reply : null
 
-  const request = (): void => requestSuggest(part)
+  const request = (): void => requestSuggest(part, refused, learned)
   useEffect(() => {
     if (painting !== null || replyState === part) return
     const h = setTimeout(request, state.guesses.length === 0 ? 0 : SUGGEST_DEBOUNCE_MS)
@@ -79,11 +83,26 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   }, [part, painting, replyState, requestSuggest])
 
   useEffect(() => {
-    const word = current?.unknownGuesses.find((w) => !unknown.current.has(w))
+    const word = current?.unknownGuesses.find((w) => !seen.current.unknown.has(w))
     if (!word) return
-    unknown.current.add(word)
+    seen.current.unknown.add(word)
     setNotice({ text: t('entry.unknown', { word }) })
   }, [current, t])
+
+  const setWords = (list: 'refused' | 'learned', words: string[]): void => update({ [list]: { ...settings[list], [wordsKey(state)]: words } })
+  // An answer that we didn't know: remember it for the next games.
+  useEffect(() => {
+    const word = current?.unknownGuesses.find((w) => !seen.current.learned.has(w) && part.boards.some((_, b) => solvedWordOf(part, b) === w))
+    if (!word || answers) return
+    seen.current.learned.add(word)
+    setWords('learned', [...learned, word])
+  }, [current])
+  // A word that got colours was accepted, whatever the game said about it earlier.
+  useEffect(() => {
+    const words = state.guesses.slice(0, colouring ?? undefined).filter((w) => !seen.current.accepted.has(w))
+    for (const w of words) seen.current.accepted.add(w)
+    if (!answers && words.some((w) => refused.includes(w))) setWords('refused', refused.filter((w) => !words.includes(w)))
+  }, [state, colouring])
 
   const saveStatus = useAutosave(ui.session, {
     save: (s) => {
@@ -115,6 +134,21 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
     setEditing(null)
     setNotice(null)
     repeated.current = null
+  }
+
+  /** Take back the words that were just entered. Often the reason is that the game does not accept the word. */
+  const cancel = (row: number): void => {
+    dispatch({ type: 'cancelColouring' })
+    if (ui.session.uncoloured !== 1) return
+    const word = state.guesses[row]
+    setTyped(word)
+    if (refused.includes(word)) return
+    const refuse = (): void => {
+      setTyped('')
+      setWords('refused', [...refused, word])
+      setNotice({ text: t('entry.refused', { word }), action: { label: t('notice.undo'), run: () => setWords('refused', refused) } })
+    }
+    setNotice({ text: t('entry.cancelled', { word }), action: { label: t('entry.refuse'), run: refuse } })
   }
 
   const submit = (): void => {
@@ -169,8 +203,8 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   const openBoards = solved.flatMap((s, b) => (s || b >= part.boardCount ? [] : [b]))
   const noWords = openBoards.filter((b) => current?.result.boards[b]?.candidatesLeft === 0)
 
-  const openings = settings.openings[openingsKey(state)] ?? []
-  const canOpen = state.guesses.length === 0 && openings.length <= state.maxGuesses ? openings : []
+  const firstWords = openings.filter((w) => !refused.includes(w))
+  const canOpen = state.guesses.length === 0 && firstWords.length <= state.maxGuesses ? firstWords : []
 
   const full = state.boardCount <= MAX_FULL_BOARDS
   /** Two solved boards side by side need little room. */
@@ -194,10 +228,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
             setEditing(null)
             dispatch({ type: colouring !== null ? 'finishColouring' : 'finishEditing' })
           }}
-          onCancel={colouring === null || ui.session.opening ? undefined : () => {
-            if (ui.session.uncoloured === 1) setTyped(state.guesses[colouring])
-            dispatch({ type: 'cancelColouring' })
-          }}
+          onCancel={colouring === null || ui.session.opening ? undefined : () => cancel(colouring)}
         />
       )
     if (won || over)
@@ -282,7 +313,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
           <ul className="menu">
             {canPastePicture() && !answers && <li><button data-testid="menu-paste" onClick={() => void paste()}>{t('read.paste')}</button></li>}
             {menuItem('quality', t('quality.title'), 'menu-quality')}
-            {menuItem('openings', t('openings.title'), 'menu-openings')}
+            {menuItem('openings', t('words.title'), 'menu-openings')}
             {menuItem('export', t('export.title'), 'export-open')}
             {menuItem('settings', t('dialog.settings'), 'settings-open')}
             {menuItem('about', t('dialog.about'), 'about-open')}
@@ -290,7 +321,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
         </Sheet>
       )}
       {dialog === 'quality' && <QualitySheet ratings={state.guesses.length === 0 ? [] : current?.ratings ?? null} onClose={() => setDialog(null)} />}
-      {dialog === 'openings' && <OpeningsSheet game={state} onClose={() => setDialog(null)} />}
+      {dialog === 'openings' && <OwnWordsSheet game={state} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportSheet game={state} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
       {dialog === 'about' && <AboutDialog game={state} onClose={() => setDialog(null)} />}
