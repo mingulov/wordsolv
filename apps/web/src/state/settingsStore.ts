@@ -1,6 +1,14 @@
+import { read, write } from './storage'
 import type { Settings } from './types'
 
 const KEY = 'wordsolv:settings'
+
+const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = {
+  uiLang: ['en', 'ru'],
+  theme: ['auto', 'light', 'dark'],
+  glyphs: [false, true],
+  modeOverride: ['auto', 'deep', 'lite'],
+}
 
 export function defaultSettings(): Settings {
   const ru = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')
@@ -8,19 +16,20 @@ export function defaultSettings(): Settings {
 }
 
 export function loadSettings(): Settings {
+  const defaults = defaultSettings()
+  let stored: unknown = null
   try {
-    const raw = localStorage.getItem(KEY)
-    if (!raw) return defaultSettings()
-    return { ...defaultSettings(), ...(JSON.parse(raw) as Partial<Settings>) }
+    stored = JSON.parse(read(KEY) ?? 'null')
   } catch {
-    return defaultSettings()
+    /* damaged: use the defaults */
   }
+  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return defaults
+  const merged: Record<string, unknown> = { ...defaults, ...stored }
+  for (const [key, allowed] of Object.entries(ALLOWED))
+    if (!(allowed as readonly unknown[]).includes(merged[key])) merged[key] = defaults[key as keyof Settings]
+  return merged as unknown as Settings
 }
 
 export function saveSettings(settings: Settings): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(settings))
-  } catch {
-    /* best-effort */
-  }
+  write(KEY, JSON.stringify(settings))
 }

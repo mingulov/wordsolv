@@ -6,6 +6,8 @@ const BUSY_DELAY_MS = 150
 
 export interface SolverHook {
   reply: ResultReply | null
+  /** the exact state `reply` was computed for */
+  replyState: GameState | null
   busy: boolean
   progress: string | null
   error: string | null
@@ -19,6 +21,7 @@ export function useSolver(): SolverHook {
   const retried = useRef(false)
   const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [reply, setReply] = useState<ResultReply | null>(null)
+  const [replyState, setReplyState] = useState<GameState | null>(null)
   const [busy, setBusy] = useState(false)
   const [progress, setProgress] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -42,6 +45,7 @@ export function useSolver(): SolverHook {
         retried.current = false
         setError(null)
         setReply(msg)
+        setReplyState(lastReq.current?.state ?? null)
       } else {
         setError(msg.message)
       }
@@ -80,5 +84,5 @@ export function useSolver(): SolverHook {
     [spawn],
   )
 
-  return { reply, busy, progress, error, requestSuggest }
+  return { reply, replyState, busy, progress, error, requestSuggest }
 }

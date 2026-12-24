@@ -2,7 +2,7 @@ import type { JSX } from 'react'
 import { useState } from 'react'
 import { parseGameFile, serializeGameFile, serializeGameState } from '@wordsolv/solver-core'
 import { useI18n } from '../i18n'
-import { saveSession } from '../state/sessionStore'
+import { saveFile } from '../state/ownData'
 import type { Session } from '../state/types'
 import type { SolveMode } from '../worker/protocol'
 
@@ -57,7 +57,6 @@ export function ImportExportDialog({ session, onClose, onImported }: Props): JSX
         mode,
         updatedAt: Date.now(),
       }
-      saveSession(imported)
       onImported(imported)
       onClose()
     } catch (e) {
@@ -65,14 +64,7 @@ export function ImportExportDialog({ session, onClose, onImported }: Props): JSX
     }
   }
 
-  const download = (): void => {
-    const blob = new Blob([exported], { type: 'text/plain' })
-    const a = document.createElement('a')
-    a.href = URL.createObjectURL(blob)
-    a.download = asJson ? 'wordsolv-game.json' : 'wordsolv-game.txt'
-    a.click()
-    URL.revokeObjectURL(a.href)
-  }
+  const download = (): void => saveFile(asJson ? 'wordsolv-game.json' : 'wordsolv-game.txt', exported)
 
   return (
     <div className="dialog" role="dialog">

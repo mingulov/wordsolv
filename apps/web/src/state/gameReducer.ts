@@ -1,18 +1,28 @@
 import { allGreen, scoreGuess, solvedWordOf, type GameState } from '@wordsolv/solver-core'
 import type { Session } from './types'
 
+export const MAX_GUESSES = 50
+
 export interface GameUIState {
   session: Session
-  /** boards → rows previously derived from a solve that was later undone; user should recheck them */
-  recheck: Record<number, number[]>
+  /** The game before each undo, newest last. Emptied by any other change. */
+  undone: Session[]
 }
 
 export type GameAction =
-  | { type: 'commitGuess'; word: string }
+  | { type: 'commitGuess'; words: string[] }
+  /** The colours of the oldest uncoloured row are right. */
+  | { type: 'finishColouring' }
+  /** Take the words without colours back. */
+  | { type: 'cancelColouring' }
   | { type: 'cycleTile'; board: number; row: number; pos: number }
   | { type: 'setRowAllGray'; board: number; row: number }
   | { type: 'copyRowFrom'; board: number; row: number; srcBoard: number }
+  | { type: 'addGuess' }
   | { type: 'undoLastGuess' }
+  | { type: 'redo' }
+  /** Another window changed this game. */
+  | { type: 'replace'; session: Session }
 
 export function solveRowOf(state: GameState, board: number): number {
   return state.boards[board].feedback.indexOf(allGreen(state.wordLength))
@@ -24,94 +34,132 @@ export function isRowDerived(state: GameState, board: number, row: number): bool
   return sr !== -1 && row > sr
 }
 
-function cloneState(s: GameState): GameState {
-  return { ...s, guesses: [...s.guesses], boards: s.boards.map((b) => ({ feedback: [...b.feedback] })) }
+/** Rows the user should check; a solved board needs no check. */
+export function recheckRowsOf(session: Session, board: number): number[] {
+  return solveRowOf(session.state, board) === -1 ? (session.recheck?.[board] ?? []) : []
 }
 
-function flagLaterRows(recheck: Record<number, number[]>, board: number, fromRow: number, total: number): void {
-  const later: number[] = []
-  for (let r = fromRow + 1; r < total; r++) later.push(r)
-  if (later.length) recheck[board] = later
+/** The row that waits for its colours, or null. */
+export function rowToColour(session: Session): number | null {
+  return session.uncoloured ? session.state.guesses.length - session.uncoloured : null
 }
 
-function recomputeDerived(state: GameState, board: number, solveRow: number): void {
-  const word = state.guesses[solveRow]
-  for (let r = solveRow + 1; r < state.guesses.length; r++) {
-    state.boards[board].feedback[r] = scoreGuess(state.guesses[r], word)
+function copyOf(session: Session): Session {
+  const { state } = session
+  return {
+    ...session,
+    state: { ...state, guesses: [...state.guesses], boards: state.boards.map((b) => ({ feedback: [...b.feedback] })) },
+    recheck: { ...session.recheck },
+    covered: { ...session.covered },
   }
 }
 
+/** Give a row new colours. Rows after an all-green row show derived colours; their own ones are kept in `covered`. */
+function setRow(session: Session, board: number, row: number, pattern: number): void {
+  const { state } = session
+  const { feedback } = state.boards[board]
+  const covered = session.covered?.[board] ?? {}
+  const derived: number[] = [] // played after the board was solved, so they never had colours of their own
+  const before = solveRowOf(state, board)
+  for (let r = before + 1; before !== -1 && r < feedback.length; r++) {
+    if (r in covered) feedback[r] = covered[r]
+    else derived.push(r)
+  }
+
+  feedback[row] = pattern
+
+  const solve = solveRowOf(state, board)
+  const hidden: Record<number, number> = {}
+  for (let r = solve + 1; solve !== -1 && r < feedback.length; r++) {
+    if (!derived.includes(r)) hidden[r] = feedback[r]
+    feedback[r] = scoreGuess(state.guesses[r], state.guesses[solve])
+  }
+  session.covered![board] = hidden
+  const check = [...(session.recheck?.[board] ?? []), ...derived.filter((r) => solve === -1 || r < solve)]
+  session.recheck![board] = [...new Set(check)].filter((r) => r !== row)
+}
+
+function dropLastRow(session: Session): void {
+  const { state } = session
+  state.guesses.pop()
+  const row = state.guesses.length
+  for (let b = 0; b < state.boardCount; b++) {
+    state.boards[b].feedback.pop()
+    if (session.recheck?.[b]) session.recheck[b] = session.recheck[b].filter((r) => r !== row)
+    if (session.covered?.[b]) {
+      const { [row]: _, ...rest } = session.covered[b]
+      session.covered[b] = rest
+    }
+  }
+}
+
+/** Drop empty extra fields, so that they are not saved. */
+function tidy(session: Session): Session {
+  for (const [b, rows] of Object.entries(session.recheck!)) if (rows.length === 0) delete session.recheck![Number(b)]
+  for (const [b, rows] of Object.entries(session.covered!)) if (Object.keys(rows).length === 0) delete session.covered![Number(b)]
+  if (Object.keys(session.recheck!).length === 0) delete session.recheck
+  if (Object.keys(session.covered!).length === 0) delete session.covered
+  const { state } = session
+  if (state.boards.every((_, b) => solveRowOf(state, b) !== -1)) delete session.uncoloured // nothing left to confirm
+  return session
+}
+
 export function gameReducer(prev: GameUIState, action: GameAction): GameUIState {
-  const state = cloneState(prev.session.state)
-  const recheck: Record<number, number[]> = { ...prev.recheck }
-  const done = (): GameUIState => ({
-    session: { ...prev.session, state, updatedAt: Date.now() },
-    recheck,
-  })
+  if (action.type === 'replace') return { session: action.session, undone: [] }
+
+  const session = copyOf(prev.session)
+  const { state } = session
+  const done = (undone: Session[] = []): GameUIState => ({ session: tidy({ ...session, updatedAt: Date.now() }), undone })
+  const recolour = (board: number, row: number, pattern: number): GameUIState => {
+    if (isRowDerived(state, board, row)) return prev
+    setRow(session, board, row, pattern)
+    return done()
+  }
 
   switch (action.type) {
-    case 'commitGuess': {
-      if (state.guesses.length >= state.maxGuesses) return prev
-      state.guesses.push(action.word)
-      for (let b = 0; b < state.boardCount; b++) {
-        const solved = solvedWordOf(state, b)
-        state.boards[b].feedback.push(solved ? scoreGuess(action.word, solved) : 0)
+    case 'commitGuess':
+      if (session.uncoloured || state.guesses.length + action.words.length > state.maxGuesses) return prev
+      for (const word of action.words) {
+        state.guesses.push(word)
+        for (let b = 0; b < state.boardCount; b++) {
+          const solved = solvedWordOf(state, b)
+          state.boards[b].feedback.push(solved ? scoreGuess(word, solved) : 0)
+        }
       }
+      session.uncoloured = action.words.length
       return done()
-    }
+    case 'finishColouring':
+      if (!session.uncoloured) return prev
+      if (--session.uncoloured === 0) delete session.uncoloured
+      return done()
+    case 'cancelColouring':
+      if (!session.uncoloured) return prev
+      for (let n = session.uncoloured; n > 0; n--) dropLastRow(session)
+      delete session.uncoloured
+      return done()
     case 'cycleTile': {
-      const { board, row, pos } = action
-      if (isRowDerived(state, board, row)) return prev
-      const fb = state.boards[board].feedback
-      const base = 3 ** pos
-      const digit = Math.floor(fb[row] / base) % 3
-      const wasSolveRow = solveRowOf(state, board) === row
-      fb[row] += (((digit + 1) % 3) - digit) * base
-      const nowSolveRow = solveRowOf(state, board)
-      if (wasSolveRow && nowSolveRow !== row) {
-        flagLaterRows(recheck, board, row, state.guesses.length)
-      } else if (nowSolveRow === row) {
-        recomputeDerived(state, board, row)
-        delete recheck[board]
-      } else if (recheck[board]) {
-        recheck[board] = recheck[board].filter((r) => r !== row)
-        if (recheck[board].length === 0) delete recheck[board]
-      }
-      return done()
+      const pattern = state.boards[action.board].feedback[action.row]
+      const base = 3 ** action.pos
+      const digit = Math.floor(pattern / base) % 3
+      return recolour(action.board, action.row, pattern + (((digit + 1) % 3) - digit) * base)
     }
-    case 'setRowAllGray': {
-      const { board, row } = action
-      if (isRowDerived(state, board, row)) return prev
-      const wasSolveRow = solveRowOf(state, board) === row
-      state.boards[board].feedback[row] = 0
-      if (wasSolveRow) flagLaterRows(recheck, board, row, state.guesses.length)
+    case 'setRowAllGray':
+      return recolour(action.board, action.row, 0)
+    case 'copyRowFrom':
+      return recolour(action.board, action.row, state.boards[action.srcBoard].feedback[action.row])
+    case 'addGuess':
+      if (state.maxGuesses >= MAX_GUESSES) return prev
+      state.maxGuesses++
       return done()
-    }
-    case 'copyRowFrom': {
-      const { board, row, srcBoard } = action
-      if (isRowDerived(state, board, row)) return prev
-      const wasSolveRow = solveRowOf(state, board) === row
-      state.boards[board].feedback[row] = prev.session.state.boards[srcBoard].feedback[row]
-      const nowSolveRow = solveRowOf(state, board) === row
-      if (nowSolveRow) {
-        recomputeDerived(state, board, row)
-        delete recheck[board]
-      } else if (wasSolveRow) {
-        flagLaterRows(recheck, board, row, state.guesses.length)
-      }
-      return done()
-    }
-    case 'undoLastGuess': {
+    case 'undoLastGuess':
       if (state.guesses.length === 0) return prev
-      const last = state.guesses.length - 1
-      state.guesses.pop()
-      for (const b of state.boards) b.feedback.pop()
-      for (const k of Object.keys(recheck)) {
-        const bi = Number(k)
-        recheck[bi] = recheck[bi].filter((r) => r !== last)
-        if (recheck[bi].length === 0) delete recheck[bi]
-      }
-      return done()
+      dropLastRow(session)
+      if (session.uncoloured && --session.uncoloured === 0) delete session.uncoloured
+      return done([...prev.undone, prev.session])
+    case 'redo': {
+      const back = prev.undone.at(-1)
+      if (!back) return prev
+      return { session: { ...back, updatedAt: Date.now() }, undone: prev.undone.slice(0, -1) }
     }
   }
 }

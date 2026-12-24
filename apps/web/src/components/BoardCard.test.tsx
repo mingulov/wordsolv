@@ -6,8 +6,8 @@ import { newSession } from '../state/sessionStore'
 import { BoardCard } from './BoardCard'
 
 function ui(): GameUIState {
-  let s: GameUIState = { session: newSession('en', 3, 1, 8, 'auto'), recheck: {} }
-  s = gameReducer(s, { type: 'commitGuess', word: 'bat' })
+  let s: GameUIState = { session: newSession('en', 3, 1, 8, 'auto'), undone: [] }
+  s = gameReducer(s, { type: 'commitGuess', words: ['bat'] })
   return s
 }
 
@@ -30,7 +30,7 @@ it('derived rows render disabled tiles', () => {
   let s = ui()
   for (let pos = 0; pos < 3; pos++)
     for (let i = 0; i < 2; i++) s = gameReducer(s, { type: 'cycleTile', board: 0, row: 0, pos })
-  s = gameReducer(s, { type: 'commitGuess', word: 'cat' })
+  s = gameReducer(s, { type: 'commitGuess', words: ['cat'] })
   render(
     <I18nProvider lang="en">
       <BoardCard
@@ -44,7 +44,7 @@ it('derived rows render disabled tiles', () => {
 
 it('row tools appear only on the newest editable row', () => {
   let s = ui()
-  s = gameReducer(s, { type: 'commitGuess', word: 'cat' }) // two guesses, board unsolved
+  s = gameReducer(s, { type: 'commitGuess', words: ['cat'] }) // two guesses, board unsolved
   render(
     <I18nProvider lang="en">
       <BoardCard

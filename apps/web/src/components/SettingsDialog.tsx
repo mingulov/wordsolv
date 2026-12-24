@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
+import { deleteOwnData } from '../state/ownData'
 import type { Settings } from '../state/types'
 
 export function SettingsDialog({ onClose }: { onClose: () => void }): JSX.Element {
@@ -8,10 +9,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): JSX.Elemen
   const { settings, update } = useSettings()
 
   const wipe = (): void => {
-    if (window.confirm(t('settings.wipeConfirm'))) {
-      localStorage.clear()
-      window.location.reload()
-    }
+    if (window.confirm(t('settings.wipeConfirm'))) void deleteOwnData().then(() => window.location.reload())
   }
 
   return (

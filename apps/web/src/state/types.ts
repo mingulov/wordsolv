@@ -1,17 +1,19 @@
 import { MOVE1_MAX_LEN, type GameState, type Language } from '@wordsolv/solver-core'
 import type { SolveMode } from '../worker/protocol'
 
-/** Which unrelated game family the shell is currently showing: the existing
- * Wordle/Quordle solver, or the newer Contexto-style semantic solver. They
- * share nothing but the app shell (settings, i18n) — see CLAUDE.md. */
-export type GameFamily = 'wordle' | 'semantic'
-
 export interface Session {
   id: string
   name: string
   state: GameState
   mode: SolveMode
   updatedAt: number
+  // The fields below are optional so that older versions of the app can still read a saved game.
+  /** How many of the newest words have no confirmed colours yet: their rows must not be used for advice. */
+  uncoloured?: number
+  /** board → rows to check, because the board turned out not to be solved when they were played */
+  recheck?: Record<number, number[]>
+  /** board → row → colours hidden by an earlier all-green row; they return if that row changes */
+  covered?: Record<number, Record<number, number>>
 }
 
 export interface Settings {
