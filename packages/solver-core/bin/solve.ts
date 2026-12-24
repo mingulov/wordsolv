@@ -159,7 +159,7 @@ function run(text: string): boolean {
   if (ratings.length > 0) {
     show(`\n${C.bold('your guesses')}:`)
     ratings.forEach((r, i) => {
-      const best = r.bestScore === null ? `${r.bestFrom}: ${r.bestWord}` : `best: ${r.bestWord} ${r.bestScore.toFixed(1)}`
+      const best = r.bestFrom !== 'entropy' ? `${r.bestFrom}: ${r.bestWord}` : `best: ${r.bestWord} ${r.bestScore!.toFixed(1)}`
       show(
         `  ${String(i + 1).padStart(2)}. ${r.word}  ${r.score.toFixed(1)}  (${best})` +
         `  candidates ${r.candidatesBefore} → ${r.candidatesAfter}`,

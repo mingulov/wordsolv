@@ -22,7 +22,8 @@ export interface GameState {
 export interface Suggestion {
   word: string
   score: number
-  source: 'opener' | 'entropy' | 'endgame'
+  /** `own`: the user's own first word, see `SolverOptions.firstWord`. */
+  source: 'opener' | 'own' | 'entropy' | 'endgame'
   /** Board indexes where this word is still a possible answer. */
   isCandidateFor: number[]
 }
@@ -62,6 +63,8 @@ export interface SolverOptions {
    * without openers.json influence.
    */
   disableOpeners?: boolean
+  /** The user's own first word, suggested instead of the fixed one unless the game refuses it. */
+  firstWord?: string
 }
 
 /** Both come from the measured sweep in BENCHMARKS.md "Endgame calibration" — do not adjust them by feel. */

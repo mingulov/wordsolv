@@ -12,7 +12,7 @@ export interface GuessRating {
   bestWord: string
   /** Which phase of the solver recommends `bestWord`. */
   bestFrom: Suggestion['source']
-  /** null for an opener or an endgame word: they are not chosen by this score, so it cannot be compared. */
+  /** The same score of `bestWord`. null for an endgame word, which is chosen in another way, so it cannot be compared. */
   bestScore: number | null
   /** Σ candidates over boards unsolved before the row. */
   candidatesBefore: number
@@ -63,7 +63,7 @@ export function rateGuessRow(
     score: mine.score,
     bestWord: best,
     bestFrom,
-    bestScore: bestFrom === 'entropy' ? scored[0].score : null,
+    bestScore: bestFrom === 'endgame' ? null : scored.find((s) => s.word === best)?.score ?? null,
     candidatesBefore: unsolved.reduce((n, { bc }) => n + bc.candidates.length, 0),
     candidatesAfter,
   }

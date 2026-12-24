@@ -20,7 +20,7 @@ simulated games it won 999, with 7.2 guesses of 9 on average ([all measurements]
    «Готово». Появится следующий совет.
 4. Ошиблись? Нажмите на строку, чтобы исправить цвета. Если к цветам не подходит ни одно слово, приложение подскажет, какой из
    них, скорее всего, неверен.
-5. Всегда начинаете с одних и тех же слов? Кнопка «Мои слова» введёт их сразу, а в меню игры их можно поменять.
+5. Всегда начинаете с одних и тех же слов? Кнопка «Мои слова» введёт их сразу, а в меню игры их можно поменять. Первое из них приложение и посоветует вместо «терки».
 6. Игра не принимает слово? Нажмите «Отмена», а затем «Игра его не принимает»: больше оно не появится в советах.
 7. Для Contexto вводите слово и номер, который назвала игра, или вставьте всю страницу игры целиком.
 
@@ -37,8 +37,10 @@ simulated games it won 999, with 7.2 guesses of 9 on average ([all measurements]
    dashed frame.
 3. Tap a suggested word or type your own, play it in the game, and mark its colours here: tap the letters, then "Done".
 4. Tap a row to correct its colours. If no word fits, the app says which colour is probably wrong.
-5. The game refuses a word? Press "Cancel", then "The game refuses it": it will not be suggested again.
-6. For Contexto, enter a word and the number that the game gave, or paste the whole page of the game.
+5. You always start with the same words? "My words" enters them all at once. Change them in the game menu; the app then
+   suggests the first of them instead of its own first word.
+6. The game refuses a word? Press "Cancel", then "The game refuses it": it will not be suggested again.
+7. For Contexto, enter a word and the number that the game gave, or paste the whole page of the game.
 
 The language of the app is in the settings.
 

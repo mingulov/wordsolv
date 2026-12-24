@@ -78,6 +78,7 @@ export const ru: Record<MsgKey, string> = {
   'notice.undo': 'Вернуть',
   // advice
   'advice.opening': 'хорошее начало',
+  'advice.own': 'ваше первое слово',
   'advice.narrow': 'лучше всего сузит выбор',
   'advice.answer': 'это ответ',
   'advice.answerOn': 'ответ на поле {boards}',
@@ -134,7 +135,7 @@ export const ru: Record<MsgKey, string> = {
   // the user's own words
   'words.title': 'Мои слова',
   'words.openings': 'Первые слова',
-  'words.openingsHint': 'Кнопка в начале игры введёт их все сразу.',
+  'words.openingsHint': 'Первое приложение предложит в начале игры, а кнопка «Мои слова» введёт все сразу.',
   'words.refused': 'Игра их не принимает',
   'words.refusedHint': 'Эти слова больше не предлагаются.',
   'words.learned': 'Ответы, которых не было в словаре',

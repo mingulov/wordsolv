@@ -40,4 +40,5 @@ it('gives a reason for a word', () => {
   expect(reasonFor(word('мишка', 1, [1, 2]), r)).toEqual({ kind: 'answer', boards: [1, 2], sure: false })
   expect(reasonFor(word('шериф', 1), r)).toEqual({ kind: 'narrow' })
   expect(reasonFor(word('терка', 0, [2], 'opener'), r)).toEqual({ kind: 'opening' })
+  expect(reasonFor(word('парок', 0, [2], 'own'), r)).toEqual({ kind: 'own' })
 })

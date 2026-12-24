@@ -66,7 +66,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
     openings: settings.openings[wordsKey(state)], refused: settings.refused[wordsKey(state)], learned: settings.learned[wordsKey(state)],
   }
   /** What advice can be about. A new object, so new advice, also when the user's own words change. */
-  const part = useMemo(() => ({ ...openPart(state) }), [state, refused, learned])
+  const part = useMemo(() => ({ ...openPart(state) }), [state, refused, learned, openings[0]])
   /** A practice game keeps the advice to itself until this many words were played. */
   const [hintAt, setHintAt] = useState(-1)
   const colouring = rowToColour(ui.session)
@@ -75,7 +75,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   // An answer can belong to an older position, for example right after Undo: never use its board data then.
   const current = replyState === part ? reply : null
 
-  const request = (): void => requestSuggest(part, refused, learned)
+  const request = (): void => requestSuggest(part, refused, learned, openings[0])
   useEffect(() => {
     if (painting !== null || replyState === part) return
     const h = setTimeout(request, state.guesses.length === 0 ? 0 : SUGGEST_DEBOUNCE_MS)

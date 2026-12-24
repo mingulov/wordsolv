@@ -37,7 +37,7 @@ export function usefulSuggestions(reply: Reply, played: readonly string[]): Sugg
 }
 
 export type Reason =
-  | { kind: 'opening' | 'narrow' }
+  | { kind: 'opening' | 'own' | 'narrow' }
   /** `sure`: nothing else fits on these boards. */
   | { kind: 'answer'; boards: number[]; sure: boolean }
 
@@ -46,6 +46,7 @@ export function reasonFor(s: Suggestion, reply: Reply): Reason {
   const sure = s.isCandidateFor.filter((b) => boards[b].candidatesLeft === 1)
   if (sure.length > 0) return { kind: 'answer', boards: sure, sure: true }
   if (s.source === 'opener') return { kind: 'opening' }
+  if (s.source === 'own') return { kind: 'own' }
   if (s.isCandidateFor.length > 0) return { kind: 'answer', boards: s.isCandidateFor, sure: false }
   return { kind: 'narrow' }
 }

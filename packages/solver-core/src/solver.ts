@@ -65,13 +65,15 @@ export function suggest(
   const unsolved = boards.filter((bc) => bc.solvedWord === null)
   if (unsolved.length === 0) return { suggestions: [], boards: summaries }
 
-  // Phase 1: fixed opener sequence, only while the game has followed it exactly.
-  const word = nextOpener(state, dict, opts)
+  // Phase 1: the user's own first word, or the fixed opener sequence while the game has followed it exactly.
+  const ours = nextOpener(state, dict, opts)
+  const { firstWord } = opts
+  const word = firstWord && state.guesses.length === 0 && !dict.refused?.has(firstWord) ? firstWord : ours
   if (word) {
     const opener: Suggestion = {
       word,
       score: 0,
-      source: 'opener',
+      source: word === ours ? 'opener' : 'own',
       isCandidateFor: boards.flatMap((bc, b) => (bc.candidates.includes(word) ? [b] : [])),
     }
     const rest = suggestEntropy(state, dict, opts, book).filter((s) => s.word !== word)

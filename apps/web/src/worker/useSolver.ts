@@ -9,7 +9,7 @@ export interface SolverHook {
   replyState: GameState | null
   progress: ProgressReply['message'] | null
   error: ErrorReply['message'] | null
-  requestSuggest: (state: GameState, refused?: string[], learned?: string[]) => void
+  requestSuggest: (state: GameState, refused?: string[], learned?: string[], firstWord?: string) => void
 }
 
 export function useSolver(): SolverHook {
@@ -53,9 +53,9 @@ export function useSolver(): SolverHook {
   useEffect(() => () => workerRef.current?.terminate(), [])
 
   const requestSuggest = useCallback(
-    (state: GameState, refused: string[] = [], learned: string[] = []) => {
+    (state: GameState, refused: string[] = [], learned: string[] = [], firstWord?: string) => {
       workerRef.current ??= spawn()
-      lastReq.current = { id: ++idRef.current, type: 'suggest', state, refused, learned, dictUrl: dictUrlFor(state), m0Url: m0UrlFor(state) }
+      lastReq.current = { id: ++idRef.current, type: 'suggest', state, refused, learned, firstWord, dictUrl: dictUrlFor(state), m0Url: m0UrlFor(state) }
       workerRef.current.postMessage(lastReq.current)
     },
     [spawn],

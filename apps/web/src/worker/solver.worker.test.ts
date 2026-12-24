@@ -123,3 +123,13 @@ it('leaves out words that the game refused, and knows learned ones', async () =>
   await settled(third)
   expect(candidates(third)).toMatchObject({ result: { boards: [{ candidates: ['ааааааг', 'аааааад'] }] } })
 })
+
+it('starts with the own first word of the user, but rates played words by our own', async () => {
+  serve({ 'words.txt': () => dictText('ru', 4, ['аааб', 'аааг', 'аааж', 'аааз']) })
+  const first = send({ ...request(newGame('ru', 4, 4)), firstWord: 'аааз' })
+  await settled(first)
+  expect(posted.find((r) => r.type === 'result')).toMatchObject({ result: { suggestions: [{ word: 'аааз', source: 'own' }, {}, {}, {}] } })
+  const later = send({ ...request(game('ru', 4, ['аааз'], 'аааб')), firstWord: 'аааз' })
+  await settled(later)
+  expect(last(later)).toMatchObject({ ratings: [{ word: 'аааз', bestWord: expect.not.stringContaining('аааз') }] })
+})

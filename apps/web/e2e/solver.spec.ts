@@ -24,6 +24,26 @@ test('a game from the first word to the end', async ({ page }) => {
   await expect(page.getByTestId('game-count')).toHaveText('0 из 9')
 })
 
+test('another first word can be chosen for all games', async ({ page }) => {
+  await page.goto('./')
+  await page.getByTestId('start-ru-5x4').click()
+  await page.getByTestId('game-menu').click()
+  await page.getByTestId('menu-openings').click()
+  await page.getByTestId('openings-text').fill('парок')
+  await page.getByTestId('openings-save').click()
+  const best = page.getByTestId('suggestion-0')
+  await expect(best).toContainText('ваше первое слово', { timeout: 30_000 })
+  await expect(page.getByTestId('my-openings')).toHaveCount(0)
+  await page.reload()
+  await expect(best).toContainText('парок', { timeout: 30_000 })
+  await expect(best).toBeEnabled({ timeout: 30_000 })
+  await best.click()
+  await page.getByTestId('colouring-done').click()
+  await page.getByTestId('game-menu').click()
+  await page.getByTestId('menu-quality').click()
+  await expect(page.getByTestId('quality-0')).toContainText('хороший ход', { timeout: 30_000 })
+})
+
 test('a reload keeps the open game and every tap, and Back leads to the list', async ({ page }) => {
   await page.goto('./')
   await page.getByTestId('start-ru-5x4').click()

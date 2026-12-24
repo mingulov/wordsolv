@@ -23,6 +23,27 @@ function played(answers: string[], words: string[]) {
   return state
 }
 
+describe('the own first word of a user', () => {
+  const first = (firstWord: string | undefined, dict = ru5, state = newGame('ru', 5, 4)) =>
+    suggest(state, dict, { ...defaultOptions(), firstWord }).suggestions
+
+  it('comes first, and the other good words follow', () => {
+    expect(first(undefined)[0]).toMatchObject({ word: 'терка', source: 'opener' })
+    const words = first('парок')
+    expect(words[0]).toMatchObject({ word: 'парок', source: 'own', isCandidateFor: [0, 1, 2, 3] })
+    expect(words).toHaveLength(10)
+    expect(words.filter((s) => s.word === 'парок')).toHaveLength(1)
+    expect(first('терка')[0].source).toBe('opener') // the same as ours
+    expect(first('ыыыыы')[0]).toMatchObject({ word: 'ыыыыы', isCandidateFor: [] }) // their choice, even if we don't know it
+  })
+
+  it('is not suggested if the game refuses it, and changes nothing later in the game', () => {
+    expect(first('парок', withOwnWords(ru5, ['парок'], []))[0].word).toBe('терка')
+    const state = played(['лимон'], ['терка'])
+    expect(first('парок', ru5, state)).toEqual(first(undefined, ru5, state))
+  })
+})
+
 describe('what the game of this user taught us', () => {
   it('a refused word is never suggested, not even first or at the end', () => {
     const state = played(['лимон'], ['терка'])

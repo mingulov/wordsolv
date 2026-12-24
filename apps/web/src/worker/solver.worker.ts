@@ -71,7 +71,7 @@ async function loadBook(key: string, url: string, dict: Dictionary): Promise<Ope
   return books.get(key)!
 }
 
-async function handle({ id, state, refused, learned, dictUrl, m0Url }: SuggestRequest): Promise<void> {
+async function handle({ id, state, refused, learned, firstWord, dictUrl, m0Url }: SuggestRequest): Promise<void> {
   const key = `${state.language}-${state.wordLength}`
   let dict = dicts.get(key)
   if (!dict) {
@@ -87,7 +87,7 @@ async function handle({ id, state, refused, learned, dictUrl, m0Url }: SuggestRe
   }
   dict = own.dict
   const book = state.guesses.length === 0 ? await loadBook(key, m0Url, dict) : null
-  const result = suggest(state, dict, opts, book)
+  const result = suggest(state, dict, { ...opts, firstWord }, book)
   const stuck = result.boards.some((b) => b.candidatesLeft === 0 && b.solvedWord === null)
   post({ id, type: 'result', result, contradictions: stuck ? findContradictions(state, dict) : [], unknownGuesses: unknownWords(state, dict) })
 
