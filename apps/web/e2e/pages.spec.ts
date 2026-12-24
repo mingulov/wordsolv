@@ -104,6 +104,15 @@ test('a new deployment is offered and installed', async ({ page, request }) => {
   await expect(page.getByTestId('update-now')).toHaveCount(0)
 })
 
+test('a release that shows the crash page is replaced by the next good one', async ({ page, request }) => {
+  await openControlled(page)
+  await update(page, request, '/__redeploy?crash')
+  await expect(page.getByTestId('crash-reload')).toBeVisible()
+  await request.post('/__redeploy')
+  await page.getByTestId('crash-reload').click()
+  await expect(page.getByTestId('start-ru-5x4')).toBeVisible({ timeout: 30_000 })
+})
+
 test('docs/moved replaces the installed app and hands over the saved games', async ({ page, request }) => {
   await openControlled(page)
   await playOneTurn(page)

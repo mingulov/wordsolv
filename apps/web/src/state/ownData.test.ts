@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { deleteOwnData, ownData } from './ownData'
+import { read, write } from './storage'
 
 beforeEach(() => localStorage.clear())
-afterEach(() => vi.unstubAllGlobals())
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.restoreAllMocks()
+})
 
 it('deletes the data and downloads of this app only', async () => {
   localStorage.setItem('wordsolv:sessions', 'a')
@@ -15,4 +19,15 @@ it('deletes the data and downloads of this app only', async () => {
   await deleteOwnData()
   expect(Object.keys(localStorage)).toEqual(['other-project'])
   expect(deleted).toEqual(names.slice(0, 3))
+})
+
+it('includes and deletes what is only in memory, because the storage is full', async () => {
+  localStorage.setItem('wordsolv:sessions', 'old')
+  vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError') })
+  write('wordsolv:sessions', 'new')
+  write('wordsolv:settings', 'only here')
+  expect(ownData()).toEqual({ 'wordsolv:sessions': 'new', 'wordsolv:settings': 'only here' })
+  await deleteOwnData()
+  expect(ownData()).toEqual({})
+  expect(read('wordsolv:sessions')).toBeNull()
 })

@@ -56,15 +56,22 @@ function copyOf(session: Session): Session {
   }
 }
 
+/** Rows of a board whose colours the user has confirmed. On a board that is just opening they are asked for one by one. */
+function confirmedRows({ state, uncoloured = 0, opening }: Session, board: number): number {
+  return state.guesses.length - (opening && board !== state.open! - 1 ? 0 : uncoloured)
+}
+
 /** Give a row new colours. Rows after an all-green row show derived colours; their own ones are kept in `covered`. */
 function setRow(session: Session, board: number, row: number, pattern: number): void {
   const { state } = session
   const { feedback } = state.boards[board]
   const covered = session.covered?.[board] ?? {}
-  const derived: number[] = [] // played after the board was solved, so they never had colours of their own
+  const known = confirmedRows(session, board)
+  const derived: number[] = [] // confirmed while the board was solved, so they never had colours of their own
   const before = solveRowOf(state, board)
   for (let r = before + 1; before !== -1 && r < feedback.length; r++) {
     if (r in covered) feedback[r] = covered[r]
+    else if (r >= known) feedback[r] = 0 // will be asked for
     else derived.push(r)
   }
 
@@ -73,7 +80,7 @@ function setRow(session: Session, board: number, row: number, pattern: number): 
   const solve = solveRowOf(state, board)
   const hidden: Record<number, number> = {}
   for (let r = solve + 1; solve !== -1 && r < feedback.length; r++) {
-    if (!derived.includes(r)) hidden[r] = feedback[r]
+    if (!derived.includes(r) && r < known) hidden[r] = feedback[r]
     feedback[r] = scoreGuess(state.guesses[r], state.guesses[solve])
   }
   session.covered![board] = hidden
@@ -108,6 +115,22 @@ function openNext(session: Session): void {
   state.open = open
 }
 
+/** Open the next board if it is time: in a game from a text, or in one that was left before its editing was finished. */
+export function ready(session: Session): Session {
+  if (!session.state.open || session.uncoloured) return session
+  const next = copyOf(session)
+  openNext(next)
+  return next.state.open === session.state.open ? session : tidy(next)
+}
+
+/** The game without what the user has not confirmed yet: new words, or a board that is just opening. */
+export function confirmed(session: Session): GameState {
+  const { state, opening } = session
+  if (opening) return { ...state, open: state.open! - 1 }
+  const rows = confirmedRows(session, 0)
+  return { ...state, guesses: state.guesses.slice(0, rows), boards: state.boards.map((b) => ({ feedback: b.feedback.slice(0, rows) })) }
+}
+
 /** Drop empty extra fields, so that they are not saved. */
 function tidy(session: Session): Session {
   for (const [b, rows] of Object.entries(session.recheck!)) if (rows.length === 0) delete session.recheck![Number(b)]
@@ -121,7 +144,7 @@ function tidy(session: Session): Session {
 }
 
 export function gameReducer(prev: GameUIState, action: GameAction): GameUIState {
-  if (action.type === 'replace') return { session: action.session, undone: [] }
+  if (action.type === 'replace') return { session: ready(action.session), undone: [] }
 
   const session = copyOf(prev.session)
   const { state } = session
@@ -169,6 +192,7 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
       if (!session.uncoloured) return prev
       for (let n = session.uncoloured; n > 0; n--) dropLastRow(session)
       delete session.uncoloured
+      openNext(session)
       return done()
     case 'cycleTile':
       return setTile(action.board, action.row, action.pos, (old) => (old + 1) % 3)
@@ -184,7 +208,10 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
     case 'undoLastGuess':
       if (state.guesses.length === 0) return prev
       dropLastRow(session)
-      if (session.opening || (session.uncoloured && --session.uncoloured === 0)) delete session.uncoloured
+      if (session.opening) {
+        state.open!-- // `openNext` opens it again if the boards before it are still solved
+        delete session.uncoloured
+      } else if (session.uncoloured && --session.uncoloured === 0) delete session.uncoloured
       openNext(session)
       return done([...prev.undone, prev.session])
     case 'redo': {

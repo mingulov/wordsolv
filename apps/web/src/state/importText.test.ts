@@ -55,6 +55,17 @@ it('brings back everything from "Download my data", without losing newer games',
   expect(localStorage.getItem('wordsolv.semantic.v1')).toContain('слово')
 })
 
+it('adds the learned and refused words of a download to the ones that are here', () => {
+  saveSettings({ ...loadSettings(), theme: 'dark', openings: { 'ru-5': ['салон'], 'en-5': ['crane'] }, refused: { 'ru-5': ['силон'] }, contextoRefused: ['вот'] })
+  const backup = JSON.stringify(ownData())
+  saveSettings({ ...loadSettings(), theme: 'light', openings: { 'ru-5': ['терка'], 'en-4': ['tale'] }, refused: { 'ru-5': ['ландо', 'силон'], 'en-5': ['aalii'] }, learned: { 'ru-5': ['кринж'] }, contextoRefused: ['это'] })
+  importText(backup)
+  expect(loadSettings()).toMatchObject({
+    theme: 'dark', openings: { 'ru-5': ['салон'], 'en-5': ['crane'], 'en-4': ['tale'] },
+    refused: { 'ru-5': ['ландо', 'силон'], 'en-5': ['aalii'] }, learned: { 'ru-5': ['кринж'] }, contextoRefused: ['это', 'вот'],
+  })
+})
+
 it('explains in the language of the user what is wrong, and where', () => {
   const head = 'lang ru\nlen 5\nboards 2\n'
   expect(problem('привет, как дела')).toMatch(/^Это не похоже на сохранённую игру/)

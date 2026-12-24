@@ -38,6 +38,17 @@ export function remove(key: string): void {
   }
 }
 
+/** The names of all values, also of those that are only in memory. */
+export function storedKeys(): string[] {
+  let stored: string[] = []
+  try {
+    stored = Object.keys(localStorage)
+  } catch {
+    /* blocked */
+  }
+  return [...new Set([...stored, ...memory.keys()])]
+}
+
 /** Move data that cannot be read out of the way, but keep a copy (once) for "Download my data". */
 export function setAside(key: string, raw: string): void {
   remove(key) // first: the copy may only fit into the space this frees

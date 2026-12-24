@@ -1,10 +1,10 @@
 import type { JSX } from 'react'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
-import { normalizeWord, openPart, solvedWordOf } from '@wordsolv/solver-core'
+import { allowedIn, normalizeWord, openPart, solvedWordOf } from '@wordsolv/solver-core'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
 import { gameName, kindKey } from '../state/gameName'
-import { gameReducer, MAX_GUESSES, rowToColour, solveRowOf, type GameUIState } from '../state/gameReducer'
+import { confirmed, gameReducer, MAX_GUESSES, ready, rowToColour, solveRowOf, type GameUIState } from '../state/gameReducer'
 import { certainColours, deadLetters } from '../state/position'
 import { canPastePicture, pastePictures, usePastedPictures } from '../state/pictures'
 import { loadSession, saveSession, startGame } from '../state/sessionStore'
@@ -47,7 +47,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   const i18n = useI18n()
   const { t, n } = i18n
   const { settings, update } = useSettings()
-  const [ui, dispatch] = useReducer(gameReducer, { session, undone: [] } satisfies GameUIState)
+  const [ui, dispatch] = useReducer(gameReducer, { session: ready(session), undone: [] } satisfies GameUIState)
   const { reply, replyState, progress, error, requestSuggest } = useSolver()
   const [typed, setTyped] = useState('')
   const [editing, setEditing] = useState<number | null>(null)
@@ -97,6 +97,15 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
     seen.current.learned.add(word)
     setWords('learned', [...learned, word])
   }, [current])
+  // ... but not if the board is not solved by it after all, for example after Undo.
+  const answered = useRef<string[]>([])
+  useEffect(() => {
+    const now = state.boards.flatMap((_, b) => solvedWordOf(state, b) ?? [])
+    const gone = answered.current.filter((w) => !now.includes(w) && learned.includes(w))
+    answered.current = now
+    for (const w of gone) seen.current.learned.delete(w)
+    if (gone.length > 0) setWords('learned', learned.filter((w) => !gone.includes(w)))
+  }, [state])
   // A word that got colours was accepted, whatever the game said about it earlier.
   useEffect(() => {
     const words = state.guesses.slice(0, colouring ?? undefined).filter((w) => !seen.current.accepted.has(w))
@@ -158,6 +167,8 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
     } else if (state.guesses.includes(word) && repeated.current !== word) {
       repeated.current = word
       setNotice({ text: t('entry.again', { word }) })
+    } else if (answers && allowedIn(part)?.(word) === false) {
+      setNotice({ text: t('entry.hard') }) // here, we are the game
     } else {
       enter([word])
     }
@@ -203,7 +214,8 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   const openBoards = solved.flatMap((s, b) => (s || b >= part.boardCount ? [] : [b]))
   const noWords = openBoards.filter((b) => current?.result.boards[b]?.candidatesLeft === 0)
 
-  const firstWords = openings.filter((w) => !refused.includes(w))
+  // In hard mode, the second word depends on the colours of the first.
+  const firstWords = openings.filter((w) => !refused.includes(w)).slice(0, state.hard ? 1 : undefined)
   const canOpen = state.guesses.length === 0 && firstWords.length <= state.maxGuesses ? firstWords : []
 
   const full = state.boardCount <= MAX_FULL_BOARDS
@@ -322,7 +334,7 @@ export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
       )}
       {dialog === 'quality' && <QualitySheet ratings={state.guesses.length === 0 ? [] : current?.ratings ?? null} onClose={() => setDialog(null)} />}
       {dialog === 'openings' && <OwnWordsSheet game={state} onClose={() => setDialog(null)} />}
-      {dialog === 'export' && <ExportSheet game={state} onClose={() => setDialog(null)} />}
+      {dialog === 'export' && <ExportSheet game={confirmed(ui.session)} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
       {dialog === 'about' && <AboutDialog game={state} onClose={() => setDialog(null)} />}
       {typeof dialog === 'object' && dialog !== null && (

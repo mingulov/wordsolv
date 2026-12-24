@@ -1,9 +1,10 @@
 import type { JSX } from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { normalizeWord, type GameState } from '@wordsolv/solver-core'
-import { combine, continuesGame, gameOf, type ReadResult } from '@wordsolv/screen-reader'
+import { normalizeWord } from '@wordsolv/solver-core'
+import { combine, continuesGame, gameOf, isSolved, type ReadResult } from '@wordsolv/screen-reader'
 import { useI18n } from '../i18n'
 import { gameName } from '../state/gameName'
+import { confirmed } from '../state/gameReducer'
 import { readPicture } from '../state/pictures'
 import { newSession } from '../state/sessionStore'
 import type { Session } from '../state/types'
@@ -20,12 +21,6 @@ interface Props {
   onUpdate: (changed: Session) => void
   onNew: (session: Session) => void
   onClose: () => void
-}
-
-/** The game without words whose colours are not confirmed yet. */
-function coloured({ state, uncoloured = 0 }: Session): GameState {
-  const rows = state.guesses.length - uncoloured
-  return { ...state, guesses: state.guesses.slice(0, rows), boards: state.boards.map((b) => ({ feedback: b.feedback.slice(0, rows) })) }
 }
 
 /** Shows what was read from pictures of a game. Nothing is used before the user has seen it and could correct it. */
@@ -77,21 +72,32 @@ export function ReadSheet({ pictures, games, onUpdate, onNew, onClose }: Props):
     show({ ...read!, boards: read!.boards.map((rows) => rows.map(swap)) })
   }
 
+  /** Boards with too few rows. That never happens in a game, so something was read wrongly, or cut off. */
+  const short = read ? read.boards.flatMap((rows, b) => (rows.length < read.words.length && !isSolved(rows, read.wordLength) ? [b + 1] : [])) : []
+  /** The last word may only be typed and not played yet: it has no colours, or not on all boards. */
+  const typed = read !== null && read.words.length > 1
+    && (short.length > 0 || !read.words.at(-1)!.sure || read.boards.every((rows) => !rows[read.words.length - 1]))
+  const dropLast = (): void => {
+    const rows = read!.words.length - 1
+    show({ ...read!, words: read!.words.slice(0, rows), boards: read!.boards.map((b) => b.slice(0, rows)) })
+  }
+
   const wrong = read ? read.words.map(({ word }) => normalizeWord(read.language, word)?.length !== read.wordLength) : []
   const use = (): JSX.Element | null => {
     if (!read || wrong.some(Boolean)) return null
     const clean = { ...read, words: read.words.map((w) => ({ ...w, word: normalizeWord(read.language, w.word)! })) }
     const { state } = gameOf(clean)
-    const old = games.find((g) => continuesGame(coloured(g), state))
+    // A practice game gets its colours from the app, and a picture does not tell which boards are still closed.
+    const old = games.find((g) => !g.answers && !g.state.open && continuesGame(confirmed(g), state))
     const session = (base: Session, maxGuesses?: number): Session => {
       const { state: next, missing } = gameOf(clean, maxGuesses)
       const { id, name } = base
-      return { id, name, state: next, updatedAt: Date.now(), ...(Object.keys(missing).length > 0 && { recheck: missing }) }
+      return { id, name, state: { ...next, ...(base.state.hard && { hard: true }) }, updatedAt: Date.now(), ...(Object.keys(missing).length > 0 && { recheck: missing }) }
     }
     const fresh = (): void => onNew(session(newSession({ language: state.language, wordLength: state.wordLength, boardCount: state.boardCount })))
     return (
       <div className="actions sticky">
-        <button className={old ? 'btn' : 'btn primary'} data-testid="read-new" onClick={fresh}>{t('game.again')}</button>
+        <button className={old || short.length > 0 ? 'btn' : 'btn primary'} data-testid="read-new" onClick={fresh}>{t('game.again')}</button>
         {old && <button className="btn primary" data-testid="read-update" onClick={() => onUpdate(session(old, old.state.maxGuesses))}>{t('read.update')}</button>}
       </div>
     )
@@ -133,9 +139,11 @@ export function ReadSheet({ pictures, games, onUpdate, onNew, onClose }: Props):
               </div>
             ))}
           </div>
+          {short.length > 0 && <p className="banner warn" role="alert" data-testid="read-missing">{t('read.missing', { boards: short.join(', ') })}</p>}
           {!read.coloursSure && <p className="banner warn" data-testid="read-colours">{t('read.colours')}</p>}
           <div className="actions">
             <button className="btn small" data-testid="read-swap" onClick={swapColours}>{t('read.swap')}</button>
+            {typed && <button className="btn small" data-testid="read-drop" onClick={dropLast}>{t('read.drop')}</button>}
             <FileButton className="btn small" testId="read-add" onFiles={(p) => void add(p)}>{t('read.add')}</FileButton>
           </div>
         </div>

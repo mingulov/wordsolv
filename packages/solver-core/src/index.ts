@@ -1,5 +1,5 @@
 export { GRAY, YELLOW, GREEN, allGreen, patternToString, scoreGuess, stringToPattern, type Pattern } from './pattern'
-export { filterCandidates, keepsHints, matchesAll } from './filter'
+export { allowedIn, filterCandidates, keepsHints, matchesAll } from './filter'
 export {
   answerWeight, boardView, makeDictionary, normalizeWord, parseDictAsset, serializeDict, withOwnWords,
   type Dictionary,
