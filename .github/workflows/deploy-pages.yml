@@ -1,44 +1,58 @@
-name: Deploy to GitHub Pages
+name: Test and deploy to GitHub Pages
 on:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
-  pages: write
-  id-token: write
 concurrency:
-  group: pages
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }} # never cut off a running deployment
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  check:
+    runs-on: ubuntu-26.04 # pinned: `ubuntu-latest` moves to a new OS on its own
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
-      - run: npm ci
-      - run: npm run typecheck --workspaces --if-present
-      # Fast suites only. solver-core's `npm test` also chains the seeded
-      # benchmark simulations (~10 min); semantic-core's benchmark lives in a
-      # separate config and self-skips when the vector asset is absent.
-      - run: npx vitest run
-        working-directory: packages/solver-core
-      - run: npx vitest run
-        working-directory: packages/semantic-core
-      - run: npm test -w @wordsolv/web
-      - run: npm run build -w @wordsolv/web
-      - uses: actions/upload-pages-artifact@v3
+      - run: npm ci --ignore-scripts # no dependency needs its install script
+      # Only packages that ship; build tools nearly always carry some advisory without a fix.
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
+      # The only check of how good the Contexto suggestions are.
+      - run: npm run test:quality -w @wordsolv/semantic-core
+  app:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps --only-shell chromium
+      # Builds dist/ with the production base path, then tests exactly the files that get deployed.
+      - run: npm run e2e -w @wordsolv/web
+      - uses: actions/upload-pages-artifact@v5
+        if: github.event_name != 'pull_request'
         with:
           path: apps/web/dist
   deploy:
-    needs: build
-    runs-on: ubuntu-latest
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: [check, app]
+    runs-on: ubuntu-26.04
+    permissions:
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

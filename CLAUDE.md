@@ -8,7 +8,7 @@ A solver *assistant* for Wordle-family games (the user plays elsewhere and types
 npm install                                  # root; workspaces are linked, no build step needed
 
 # Fast dev loop
-cd packages/solver-core && npx vitest run    # solver tests WITHOUT the long benchmark gates
+cd packages/solver-core && npx vitest run    # solver tests
 npx vitest run src/entropy.test.ts           # one file
 npx vitest run -t 'endgame'                  # one test by name
 npm test -w @wordsolv/web                  # web unit tests (jsdom)
@@ -23,9 +23,9 @@ npm run solve -- game.txt [--init ru-5x4] [--watch]
 npm run bench -- --lang ru --len 5 --boards 4 --games 1000 --seed 7 --mode deep
 ```
 
-**`npm test` at the root takes ~10+ minutes** — solver-core's `test` script chains `vitest run` *and* `vitest run --config vitest.benchmark.config.ts`, the latter being seeded 200-game regression simulations. Use the per-package commands above while iterating. CI (`.github/workflows/deploy-pages.yml`) deliberately runs only the fast `npx vitest run` in solver-core, then web tests + build, then deploys to Pages.
+`npm test` at the root runs all fast suites (about a minute). `games.test.ts` in solver-core pins 19 whole games: any change to a dictionary, a scoring constant or the endgame search changes some guess there. If the change is intended, run `npx vitest run -u` and read the diff. Win rates are measured by hand with `npm run bench`.
 
-Why two vitest configs in solver-core: `dangerouslyIgnoreUnhandledErrors` is a run-level-only option in Vitest 3, and the benchmark suite blocks the event loop long enough to trip Vitest's non-configurable 60s worker-RPC ack. See the comments in `vitest.benchmark.config.ts` before touching this.
+CI (`.github/workflows/deploy-pages.yml`) runs two jobs on every pull request and every push to `main`: `check` (types, unit tests, Contexto quality gate) and `app` (build, then Playwright on exactly the files that get deployed). Only `main` deploys to Pages.
 
 `apps/web/public/dict/` is **generated and gitignored** — `scripts/copy-assets.mjs` copies it from solver-core via `predev`/`prebuild`/`pretest` hooks. If dictionaries look stale or missing in the app, run that script.
 
