@@ -3,13 +3,12 @@ import { join } from 'node:path'
 import { expect, it } from 'vitest'
 import { makeDictionary, parseDictAsset } from './dictionary'
 import openersJson from './openers.json' with { type: 'json' }
-import { buildPatternTable } from './patternTable'
 import { scoreGuess } from './pattern'
 import { rateGuessRow, rateGuesses } from './rate'
 import { suggest } from './solver'
 import { defaultOptions, newGame, type GameState } from './types'
 
-const opts = defaultOptions('lite')
+const opts = defaultOptions()
 const tiny = () => makeDictionary('en', 3, ['bat', 'cat', 'car'], ['tar'])
 
 function withGuess(state: GameState, word: string, patterns: number[]): GameState {
@@ -30,7 +29,7 @@ it('never prefers another word to the one the solver recommends', () => {
 
 it('rates a first guess and names the 1-ply best', () => {
   const dict = tiny()
-  const opts = { ...defaultOptions('lite'), endgameJointLimit: 0 } // no exact search
+  const opts = { ...defaultOptions(), endgameJointLimit: 0 } // no exact search
   const state = withGuess(newGame('en', 3, 1), 'car', [scoreGuess('car', 'bat')])
   const r = rateGuesses(state, dict, opts)
   expect(r).toHaveLength(1)
@@ -77,14 +76,4 @@ it('rates a guess that is not in the dictionary', () => {
   expect(r).toHaveLength(1)
   expect(r[0].score).toBe(0)          // one pattern bucket → zero entropy, no solve bonus
   expect(r[0].candidatesAfter).toBe(3)
-})
-
-it('table and non-table paths agree', () => {
-  const dict = tiny()
-  const table = buildPatternTable(dict)!
-  const state = withGuess(newGame('en', 3, 1), 'car', [scoreGuess('car', 'bat')])
-  const a = rateGuessRow(state, 0, dict, opts, null)!
-  const b = rateGuessRow(state, 0, dict, opts, table)!
-  expect(b.score).toBeCloseTo(a.score, 10)
-  expect(b.bestWord).toBe(a.bestWord)
 })

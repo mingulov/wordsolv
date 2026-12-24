@@ -27,15 +27,14 @@ export interface SuggestInput {
 const DEFAULT_LIMIT = 10
 
 /**
- * In explore mode, probes lead (spec §6.2) but must not crowd out every fit
- * candidate: Finding 2 showed that with probes filling the whole `limit`,
- * `remaining` reached 0 and no fit candidate was ever shown until all 40 probes
- * were exhausted (closed-loop simulation: ~25 probes played before the model was
- * consulted even once; 10/40 puzzles never recovered). At most half of `limit`
- * (rounded down, at least 1) goes to probes; the fit backfills the rest, so a
- * low-confidence fit candidate is visible from the very first suggestion set.
+ * While no guess is near, the suggestions are partly fixed probe words, which show the way for any answer. They lead
+ * for the first words; then the best-fitting words do. In simulated games with recorded puzzles (first suggestion always
+ * played), ten probes and then the fit solved 29 to 33 of 40 within 20 words, and probes to the end 17 to 20. Leading
+ * with the fit from the start is no better, and much worse if the real numbers differ more from our model than measured.
  */
-const EXPLORE_PROBE_SHARE = 0.5
+const PROBES_LEAD_FOR = 10
+const PROBES_LEADING = 0.5
+const PROBES_FOLLOWING = 0.3
 
 export function suggest(input: SuggestInput): SemanticResult {
   const { state, vectors, profile, ladder, cache } = input
@@ -77,38 +76,18 @@ export function suggest(input: SuggestInput): SemanticResult {
     if (index !== undefined) excluded.add(index)
   }
 
-  const suggestions: SemanticSuggestion[] = []
-  if (regime === 'explore') {
-    const probeLimit = Math.max(1, Math.floor(limit * EXPLORE_PROBE_SHARE))
-    for (const word of nextProbes(ladder, used, probeLimit)) {
-      suggestions.push({ word, score: 0, source: 'probe' })
-    }
-  }
+  const lead = state.observations.length + state.rejected.length < PROBES_LEAD_FOR
+  const share = regime === 'exploit' ? 0 : Math.max(1, Math.round(limit * (lead ? PROBES_LEADING : PROBES_FOLLOWING)))
+  const probes = nextProbes(ladder, used, share).map((word): SemanticSuggestion => ({ word, score: 0, source: 'probe' }))
 
-  const remaining = limit - suggestions.length
-  if (remaining > 0) {
-    const lambda = resolvePriorLambda(profile, informativeCount)
-    const scores = scoreCandidates(vectors, cache, observations, lambda)
-    const already = new Set(suggestions.map((s) => s.word))
-    // A derived exclusion set for the fit branch only: `excluded` (observed/rejected
-    // words) plus any pool word the suggestable mask marks unsuggestable. This must
-    // never feed back into `observations`/bestRank/regime or the probe branch above —
-    // a suppressed word the player typed is still a valid, fully-weighted observation.
-    const fitExcluded = input.suggestable ? new Set(excluded) : excluded
-    if (input.suggestable) {
-      const mask = input.suggestable
-      const limitIdx = Math.min(vectors.words.length, mask.count)
-      for (let i = 0; i < limitIdx; i++) {
-        if (!isSuggestable(mask, i)) fitExcluded.add(i)
-      }
-    }
-    for (const index of rankCandidates(scores, fitExcluded, remaining + already.size)) {
-      const word = vectors.words[index]
-      if (already.has(word)) continue
-      suggestions.push({ word, score: scores[index], source: 'fit' })
-      if (suggestions.length >= limit) break
-    }
-  }
+  const scores = scoreCandidates(vectors, cache, observations, resolvePriorLambda(profile, informativeCount))
+  // Unsuitable words are only kept out of the suggestions: if the player typed one, it still counts as an observation.
+  const mask = input.suggestable
+  if (mask) for (let i = 0; i < Math.min(vectors.words.length, mask.count); i++) if (!isSuggestable(mask, i)) excluded.add(i)
+  for (const { word } of probes) if (vectors.index.has(word)) excluded.add(vectors.index.get(word)!)
+  const fit = rankCandidates(scores, excluded, limit - probes.length)
+    .map((index): SemanticSuggestion => ({ word: vectors.words[index], score: scores[index], source: 'fit' }))
 
+  const suggestions = lead ? [...probes, ...fit] : [...fit, ...probes]
   return { regime, bestRank, suggestions, unvectorised }
 }

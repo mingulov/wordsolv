@@ -1,4 +1,4 @@
-#wordsolv-dict v1 en 7 3500
+#wordsolv-dict v1 en 7 3574
 because
 nothing
 thought
@@ -599,6 +599,7 @@ washing
 achieve
 gravity
 damaged
+october
 assumed
 amongst
 engines
@@ -762,6 +763,7 @@ honesty
 rainbow
 dentist
 lesbian
+website
 mansion
 auction
 desires
@@ -2687,6 +2689,7 @@ snuggle
 cyclone
 generic
 yelping
+hashtag
 napping
 goblins
 merrier
@@ -3077,6 +3080,7 @@ fairest
 broader
 offends
 ambient
+podcast
 slaying
 prickly
 saucers
@@ -3495,10 +3499,80 @@ wheeled
 jeepers
 loosing
 swelled
-groomed
-grumble
-boozing
-solvent
+strudel
+spatula
+gliding
+blogger
+shopper
+ecology
+tadpole
+granola
+auditor
+decimal
+booklet
+minibus
+plywood
+migrant
+eyelash
+sneaker
+oregano
+desktop
+boyhood
+gelatin
+spacing
+rowboat
+calorie
+browser
+hacksaw
+walkway
+anagram
+wording
+planter
+blocker
+sidecar
+timeout
+bandana
+masonry
+pricing
+tugboat
+eardrum
+notepad
+freckle
+soybean
+tumbler
+utensil
+ejector
+airfare
+linkage
+sniffle
+roadway
+pronoun
+stencil
+adapter
+airmail
+armrest
+broiler
+carport
+cowbell
+currant
+divider
+earplug
+handsaw
+hardhat
+hectare
+integer
+legging
+maracas
+netball
+postbox
+shipper
+sunroom
+synonym
+wallaby
+webinar
+webpage
+wetland
+wetsuit
 aarrghh
 abalone
 abasers
@@ -3662,7 +3736,6 @@ acylate
 acyloin
 adagial
 adagios
-adapter
 adaptor
 adaxial
 addable
@@ -3818,7 +3891,6 @@ airboat
 aircrew
 airdate
 airdrop
-airfare
 airflow
 airfoil
 airglow
@@ -3829,7 +3901,6 @@ airings
 airless
 airlift
 airlike
-airmail
 airpark
 airplay
 airpost
@@ -4058,7 +4129,6 @@ anaemia
 anaemic
 anagoge
 anagogy
-anagram
 analgia
 anality
 analogs
@@ -4330,7 +4400,6 @@ armoire
 armorer
 armours
 armoury
-armrest
 armsful
 armures
 arnatto
@@ -4485,7 +4554,6 @@ audient
 audiles
 audings
 audited
-auditor
 augends
 augites
 augitic
@@ -4663,7 +4731,6 @@ bambino
 bamboos
 bamming
 banally
-bandana
 bandbox
 bandeau
 banders
@@ -5267,7 +5334,6 @@ blitzed
 blitzes
 bloater
 blobbed
-blocker
 blonder
 blooded
 bloomer
@@ -5412,7 +5478,6 @@ bookend
 bookers
 bookful
 bookish
-booklet
 bookman
 bookmen
 boombox
@@ -5431,6 +5496,7 @@ bootleg
 boozers
 boozier
 boozily
+boozing
 bopeeps
 boppers
 bopping
@@ -5524,7 +5590,6 @@ boxlike
 boxwood
 boyards
 boychik
-boyhood
 brabble
 bracero
 bracers
@@ -5646,7 +5711,6 @@ brogans
 brogues
 broider
 broiled
-broiler
 brokage
 broking
 bromals
@@ -5671,7 +5735,6 @@ broomed
 browned
 browner
 browsed
-browser
 browses
 brucine
 brucins
@@ -6001,7 +6064,6 @@ callose
 calmest
 calomel
 caloric
-calorie
 calotte
 caloyer
 calpack
@@ -6184,7 +6246,6 @@ carpals
 carpels
 carpers
 carping
-carport
 carrack
 carrell
 carrels
@@ -7212,7 +7273,6 @@ coveter
 covings
 cowages
 cowbane
-cowbell
 cowbind
 cowbird
 cowedly
@@ -7501,7 +7561,6 @@ curlily
 currach
 curragh
 currans
-currant
 curried
 currier
 curries
@@ -7784,7 +7843,6 @@ decibel
 decider
 decidua
 deciles
-decimal
 deckels
 deckers
 decking
@@ -7990,7 +8048,6 @@ desirer
 desists
 deskman
 deskmen
-desktop
 desmans
 desmids
 desmoid
@@ -8275,7 +8332,6 @@ diurons
 diverge
 diverts
 divests
-divider
 divined
 diviner
 divines
@@ -8644,7 +8700,6 @@ eaglets
 eanling
 earache
 eardrop
-eardrum
 earflap
 earfuls
 earings
@@ -8656,7 +8711,6 @@ earlock
 earmark
 earmuff
 earners
-earplug
 earshot
 earthed
 earthen
@@ -8687,7 +8741,6 @@ echoism
 eclairs
 eclogue
 ecocide
-ecology
 ecotone
 ecotype
 ectases
@@ -8747,7 +8800,6 @@ eikones
 einkorn
 eirenic
 eiswein
-ejector
 ekistic
 ekpwele
 elapids
@@ -9301,7 +9353,6 @@ eyecups
 eyefuls
 eyehole
 eyehook
-eyelash
 eyeless
 eyelets
 eyelike
@@ -9998,7 +10049,6 @@ fraught
 fraying
 frazils
 frazzle
-freckle
 freckly
 freebee
 freebie
@@ -10373,7 +10423,6 @@ geladas
 gelants
 gelated
 gelates
-gelatin
 gelatos
 gelders
 gelding
@@ -10543,7 +10592,6 @@ gleying
 gliadin
 glibber
 gliders
-gliding
 gliming
 glinted
 gliomas
@@ -10739,7 +10787,6 @@ grandly
 granges
 granita
 grannie
-granola
 grantee
 granter
 grantor
@@ -10842,6 +10889,7 @@ grocers
 grogram
 groined
 grommet
+groomed
 groomer
 grooved
 groover
@@ -10877,6 +10925,7 @@ gruffed
 gruffer
 gruffly
 grugrus
+grumble
 grumbly
 grummer
 grummet
@@ -11023,7 +11072,6 @@ hackles
 hackman
 hackmen
 hackney
-hacksaw
 hadarim
 haddest
 haddock
@@ -11112,7 +11160,6 @@ handier
 handily
 handoff
 handout
-handsaw
 handsel
 handset
 hangars
@@ -11137,7 +11184,6 @@ haptene
 haptens
 harbors
 hardens
-hardhat
 hardier
 hardies
 hardily
@@ -11251,7 +11297,6 @@ hebetic
 heckled
 heckler
 heckles
-hectare
 hectors
 heddles
 hedgers
@@ -12008,7 +12053,6 @@ insures
 inswept
 intagli
 intakes
-integer
 intents
 interne
 inthral
@@ -12945,7 +12989,6 @@ legates
 legator
 legatos
 leggier
-legging
 leggins
 leghorn
 legible
@@ -13094,7 +13137,6 @@ linguae
 lingual
 liniest
 linings
-linkage
 linkboy
 linkers
 linkman
@@ -13561,7 +13603,6 @@ manwise
 maplike
 mappers
 marabou
-maracas
 maranta
 marasca
 marauds
@@ -13620,7 +13661,6 @@ maskers
 masking
 masoned
 masonic
-masonry
 masquer
 masques
 massier
@@ -13867,7 +13907,6 @@ miffier
 miffing
 miggles
 mignons
-migrant
 mihrabs
 mikados
 mikrons
@@ -13922,7 +13961,6 @@ mingier
 mingled
 mingler
 mingles
-minibus
 minicab
 minicar
 minikin
@@ -14758,7 +14796,6 @@ notched
 notcher
 notches
 notedly
-notepad
 noticer
 nougats
 noughts
@@ -15064,7 +15101,6 @@ ordinal
 ordines
 ordures
 orectic
-oregano
 oreides
 orfrays
 organdy
@@ -16135,7 +16171,6 @@ planing
 planish
 planked
 plantar
-planter
 planula
 plaques
 plashed
@@ -16241,7 +16276,6 @@ pluteus
 plutons
 pluvial
 pluvian
-plywood
 pneumas
 poaches
 pochard
@@ -16374,7 +16408,6 @@ possets
 possums
 postals
 postbag
-postbox
 postboy
 postdoc
 posteen
@@ -16561,7 +16594,6 @@ priapic
 priapus
 pricers
 pricier
-pricing
 pricked
 pricker
 pricket
@@ -16626,7 +16658,6 @@ pronate
 pronely
 pronged
 pronota
-pronoun
 proofed
 proofer
 propels
@@ -17925,7 +17956,6 @@ roached
 roadbed
 roadeos
 roadies
-roadway
 roamers
 roarers
 roaster
@@ -18040,7 +18070,6 @@ routers
 routing
 rovings
 rowable
-rowboat
 rowdier
 rowdies
 rowdily
@@ -18870,7 +18899,6 @@ shiplap
 shipman
 shipmen
 shippen
-shipper
 shippon
 shipway
 shirked
@@ -18908,7 +18936,6 @@ shophar
 shopman
 shopmen
 shopped
-shopper
 shoppes
 shorans
 shoring
@@ -18977,7 +19004,6 @@ sickout
 siddurs
 sidearm
 sidebar
-sidecar
 sideman
 sidemen
 sideway
@@ -19309,7 +19335,6 @@ snashes
 snatchy
 snathes
 snawing
-sneaker
 sneaped
 snedded
 sneered
@@ -19323,7 +19348,6 @@ snicker
 snidely
 snidest
 sniffer
-sniffle
 snifter
 snigger
 sniggle
@@ -19426,6 +19450,7 @@ soluble
 solubly
 solutes
 solvate
+solvent
 solvers
 somatic
 someway
@@ -19513,7 +19538,6 @@ sovkhoz
 sovrans
 sowable
 sowcars
-soybean
 soymilk
 soyuzes
 sozines
@@ -19521,7 +19545,6 @@ sozzled
 spacers
 spacial
 spacier
-spacing
 spackle
 spaders
 spading
@@ -19553,7 +19576,6 @@ spathed
 spathes
 spathic
 spatted
-spatula
 spatzle
 spavies
 spaviet
@@ -19847,7 +19869,6 @@ stemmed
 stemmer
 stemson
 stenchy
-stencil
 stengah
 stenoky
 stentor
@@ -19991,7 +20012,6 @@ strouds
 strowed
 stroyed
 stroyer
-strudel
 strumae
 strumas
 strunts
@@ -20186,7 +20206,6 @@ sunnier
 sunnily
 sunning
 sunroof
-sunroom
 sunspot
 sunsuit
 suntans
@@ -20331,7 +20350,6 @@ synfuel
 syngamy
 synodal
 synodic
-synonym
 synovia
 syntony
 synurae
@@ -20378,7 +20396,6 @@ tactful
 tactile
 taction
 tactual
-tadpole
 taeniae
 taenias
 taffeta
@@ -20874,7 +20891,6 @@ timbral
 timbrel
 timbres
 timeous
-timeout
 timider
 timidly
 timings
@@ -21357,7 +21373,6 @@ tufters
 tuftier
 tuftily
 tufting
-tugboat
 tuggers
 tugging
 tughrik
@@ -21366,7 +21381,6 @@ tugriks
 tuilles
 tuladis
 tumbled
-tumbler
 tumbles
 tumbrel
 tumbril
@@ -21987,7 +22001,6 @@ usurers
 usuries
 usurped
 usurper
-utensil
 uterine
 utilise
 utmosts
@@ -22368,8 +22381,6 @@ wakener
 wakikis
 walkout
 walkups
-walkway
-wallaby
 wallahs
 walleye
 wallies
@@ -22563,7 +22574,6 @@ westers
 westing
 wetback
 wethers
-wetland
 wetness
 wetters
 wettest
@@ -22833,7 +22843,6 @@ woozily
 wordage
 wordier
 wordily
-wording
 workbag
 workbox
 workday

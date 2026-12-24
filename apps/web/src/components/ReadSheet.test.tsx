@@ -21,7 +21,7 @@ const read = (answers: string[], words = WORDS, patch: Partial<ReadResult> = {})
   },
 })
 function saved(answers: string[], words: string[], extra: Partial<Session> = {}): Session {
-  const s = newSession('en', 5, answers.length, undefined, 'auto')
+  const s = newSession('en', 5, answers.length, undefined)
   s.state.guesses = [...words]
   s.state.boards = answers.map((a) => ({ feedback: words.map((w) => scoreGuess(w, a)) }))
   return { ...s, ...extra }

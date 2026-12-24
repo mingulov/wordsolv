@@ -1,15 +1,15 @@
 import { patternToString, scoreGuess, stringToPattern, type Suggestion } from '@wordsolv/solver-core'
 import { expect, it } from 'vitest'
-import type { ResultReply } from '../worker/protocol'
+import type { Reply } from '../worker/protocol'
 import { newSession } from './sessionStore'
 import { certainColours, deadLetters, reasonFor, usefulSuggestions } from './position'
 
 const word = (w: string, score: number, isCandidateFor: number[] = [], source: Suggestion['source'] = 'entropy'): Suggestion =>
   ({ word: w, score, source, isCandidateFor })
 
-function reply(suggestions: Suggestion[], left: number[]): ResultReply {
+function reply(suggestions: Suggestion[], left: number[]): Reply {
   const boards = left.map((candidatesLeft) => ({ candidatesLeft, tier: 1 as const, solvedWord: null, candidates: [] }))
-  return { result: { suggestions, boards } } as unknown as ResultReply
+  return { result: { suggestions, boards } } as unknown as Reply
 }
 
 it('fills in only the colours on which all remaining words agree', () => {
@@ -20,7 +20,7 @@ it('fills in only the colours on which all remaining words agree', () => {
 })
 
 it('a letter is dead only if no unsolved board has it', () => {
-  const s = newSession('ru', 5, 2, undefined, 'auto').state
+  const s = newSession('ru', 5, 2, undefined).state
   s.guesses = ['терка']
   s.boards[0].feedback = [stringToPattern('XXXXX')]
   s.boards[1].feedback = [stringToPattern('XYXXX')]

@@ -1,5 +1,12 @@
-// Part of the service worker (see vite.config.ts). On Android, "Share" in another app sends the screenshots here as a
-// form. Keep them until the page asks for them: takeSharedPictures() in src/state/pictures.ts.
+// Part of the service worker (see vite.config.ts).
+
+// Caches that only older versions of the app used.
+self.addEventListener('activate', (event) => {
+  event.waitUntil(Promise.all(['dict-assets', 'move1-books', 'semantic-meta'].map((name) => caches.delete(name))))
+})
+
+// On Android, "Share" in another app sends the screenshots here as a form. Keep them until the page asks for them:
+// takeSharedPictures() in src/state/pictures.ts.
 self.addEventListener('fetch', (event) => {
   const scope = self.registration.scope
   if (event.request.method !== 'POST' || event.request.url !== `${scope}shared`) return

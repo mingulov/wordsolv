@@ -25,59 +25,41 @@ beforeEach(() => {
   FakeWorker.instances = []
   vi.stubGlobal('Worker', FakeWorker)
 })
-afterEach(() => {
-  vi.unstubAllGlobals()
-  vi.useRealTimers()
-})
+afterEach(() => { vi.unstubAllGlobals() })
 
 const state = newGame('ru', 5, 4)
-const RESULT = { suggestions: [], boards: [] } as never
+const RESULT = { result: { suggestions: [], boards: [] }, contradictions: [], unknownGuesses: [] }
+const worker = (): FakeWorker => FakeWorker.instances.at(-1)!
 
-it('delivers the latest result and drops stale replies', () => {
+it('delivers the latest result, drops stale replies, and adds the details later', () => {
   const { result } = renderHook(() => useSolver())
-  act(() => result.current.requestSuggest(state, 'auto', '/dict/ru-5.txt', '/dict/ru-5.m0.bin', null))
-  act(() => result.current.requestSuggest(state, 'auto', '/dict/ru-5.txt', '/dict/ru-5.m0.bin', null))
-  const w = FakeWorker.instances[0]
-  expect(w.posted).toHaveLength(2)
-  expect(w.posted[0]).toMatchObject({ dictUrl: '/dict/ru-5.txt', m0Url: '/dict/ru-5.m0.bin', m1Url: null })
-  act(() => w.emit({ id: 1, type: 'result', result: RESULT, effectiveMode: 'deep', contradictions: [], unknownGuesses: [], ratings: [], repairs: [] }))
-  expect(result.current.reply).toBeNull() // stale id 1 ignored
-  act(() => w.emit({ id: 2, type: 'result', result: RESULT, effectiveMode: 'lite', contradictions: [], unknownGuesses: [], ratings: [], repairs: [] }))
-  expect(result.current.reply?.effectiveMode).toBe('lite')
+  act(() => result.current.requestSuggest(state))
+  act(() => result.current.requestSuggest(state))
+  expect(worker().posted[1]).toMatchObject({ id: 2, dictUrl: '/dict/ru-5.txt', m0Url: '/dict/ru-5.m0.bin' })
+  act(() => worker().emit({ id: 1, type: 'result', ...RESULT }))
+  expect(result.current.reply).toBeNull()
+  act(() => worker().emit({ id: 2, type: 'result', ...RESULT }))
+  expect(result.current.reply).toMatchObject({ ratings: null, repairs: [] })
+  expect(result.current.replyState).toBe(state)
+  act(() => worker().emit({ id: 2, type: 'details', ratings: [], repairs: [{ board: 0 } as never] }))
+  expect(result.current.reply).toMatchObject({ ratings: [], repairs: [{ board: 0 }] })
 })
 
 it('respawns once on crash and reposts the latest request', () => {
   const { result } = renderHook(() => useSolver())
-  act(() => result.current.requestSuggest(state, 'deep', '/dict/ru-5.txt', '/dict/ru-5.m0.bin', null))
-  act(() => FakeWorker.instances[0].onerror?.({}))
+  act(() => result.current.requestSuggest(state))
+  act(() => worker().onerror?.({}))
   expect(FakeWorker.instances).toHaveLength(2)
-  expect(FakeWorker.instances[1].posted).toHaveLength(1)
-  act(() => FakeWorker.instances[1].onerror?.({}))
-  expect(result.current.error).toBeTruthy()
+  expect(worker().posted).toHaveLength(1)
+  act(() => worker().onerror?.({}))
+  expect(result.current.error).toBe('engine')
 })
 
 it('surfaces progress and error replies for the current id', () => {
   const { result } = renderHook(() => useSolver())
-  act(() => result.current.requestSuggest(state, 'auto', '/dict/ru-5.txt', '/dict/ru-5.m0.bin', null))
-  act(() => FakeWorker.instances[0].emit({ id: 1, type: 'progress', message: 'building-table' }))
-  expect(result.current.progress).toBe('building-table')
-  act(() => FakeWorker.instances[0].emit({ id: 1, type: 'error', message: 'network' }))
-  expect(result.current.error).toBe('network')
-})
-
-it('clears busy timer on terminal worker crash (regression)', () => {
-  vi.useFakeTimers()
-  const { result } = renderHook(() => useSolver())
-  act(() => result.current.requestSuggest(state, 'deep', '/dict/ru-5.txt', '/dict/ru-5.m0.bin', null))
-  // First crash triggers respawn
-  act(() => FakeWorker.instances[0].onerror?.({}))
-  expect(FakeWorker.instances).toHaveLength(2)
-  // Second crash is terminal
-  act(() => FakeWorker.instances[1].onerror?.({}))
-  expect(result.current.error).toBe('engine')
-  // Advance timers past 150ms busy delay
-  act(() => vi.advanceTimersByTime(200))
-  // busy should still be false (timer was cleared, not set to true by late fire)
-  expect(result.current.busy).toBe(false)
-  expect(result.current.error).toBe('engine')
+  act(() => result.current.requestSuggest(state))
+  act(() => worker().emit({ id: 1, type: 'progress', message: 'loading-dictionary' }))
+  expect(result.current.progress).toBe('loading-dictionary')
+  act(() => worker().emit({ id: 1, type: 'error', message: 'network' }))
+  expect(result.current).toMatchObject({ error: 'network', progress: null })
 })

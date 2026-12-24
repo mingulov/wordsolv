@@ -39,15 +39,19 @@ function baseWords(lang: Language, file: string): Set<string> {
   return out
 }
 
-function build(lang: Language, base: Set<string>, ranks: Map<string, number>): void {
+/**
+ * `extra`: known answers of real games. They always get answer priority; without a rank they are the rarest ones.
+ * `refused`: words that the games do not accept. They stay known, but at the very end.
+ */
+function build(lang: Language, base: Set<string>, ranks: Map<string, number>, extra: Set<string>, refused = new Set<string>()): void {
+  const rank = (w: string): number => ranks.get(w) ?? Infinity
   for (const len of LENGTHS) {
-    const all = [...base].filter((w) => w.length === len)
-    const ranked = all
-      .filter((w) => ranks.has(w))
-      .sort((a, b) => ranks.get(a)! - ranks.get(b)!)
-    const t1 = ranked.slice(0, T1_CAP[lang])
+    const all = [...new Set([...base, ...extra])].filter((w) => w.length === len)
+    const ranked = all.filter((w) => (ranks.has(w) || extra.has(w)) && !refused.has(w)).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))
+    const t1 = ranked.filter((w, i) => i < T1_CAP[lang] || extra.has(w))
     const t1Set = new Set(t1)
-    const t2 = all.filter((w) => !t1Set.has(w)).sort()
+    const last = (w: string): number => (refused.has(w) ? 1 : 0)
+    const t2 = all.filter((w) => !t1Set.has(w)).sort((a, b) => last(a) - last(b) || (a < b ? -1 : 1))
     if (lang === 'ru' && len === 5)
       for (const w of ['качка', 'кадка'])
         if (!t1Set.has(w)) throw new Error(`ru-5 calibration check failed: "${w}" must be in T1`)
@@ -61,5 +65,5 @@ function build(lang: Language, base: Set<string>, ranks: Map<string, number>): v
 }
 
 mkdirSync(join(HERE, 'assets'), { recursive: true })
-build('en', baseWords('en', 'enable1.txt'), freqRanks('en', RANK_SOURCE.en))
-build('ru', baseWords('ru', 'russian_nouns.txt'), freqRanks('ru', RANK_SOURCE.ru))
+build('en', baseWords('en', 'enable1.txt'), freqRanks('en', RANK_SOURCE.en), baseWords('en', 'en_extra.txt'))
+build('ru', baseWords('ru', 'russian_nouns.txt'), freqRanks('ru', RANK_SOURCE.ru), baseWords('ru', 'ru_extra.txt'), baseWords('ru', 'ru_refused.txt'))

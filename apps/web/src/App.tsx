@@ -8,6 +8,7 @@ import { UpdateToast } from './components/UpdateToast'
 import { takeSharedPictures } from './state/pictures'
 import { loadSession, newSession, saveSession } from './state/sessionStore'
 import { loadSettings, saveSettings } from './state/settingsStore'
+import { keepStorage } from './state/storage'
 import type { Session, Settings } from './state/types'
 
 interface SettingsCtx {
@@ -75,13 +76,14 @@ export function App(): JSX.Element {
 
   const open = (s: Session, replace = false): void => {
     saveSession(s)
+    keepStorage()
     setCreated(s)
     go(gameHash(s.id), replace)
   }
   const again = ({ state }: Session): void => {
     const { last } = settings
     const same = last?.language === state.language && last.wordLength === state.wordLength && last.boardCount === state.boardCount
-    open(newSession(state.language, state.wordLength, state.boardCount, same ? last.maxGuesses : undefined, 'auto'), true)
+    open(newSession(state.language, state.wordLength, state.boardCount, same ? last.maxGuesses : undefined), true)
   }
 
   useEffect(() => {

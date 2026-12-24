@@ -35,7 +35,6 @@ export interface SolveResult {
 }
 
 export interface SolverOptions {
-  mode: 'lite' | 'deep'
   topN: number
   /**
    * Engage the exact endgame search only while the joint candidate product across
@@ -45,9 +44,6 @@ export interface SolverOptions {
    * time budget for nothing. See BENCHMARKS.md "Endgame calibration".
    */
   endgameJointLimit: number
-  twoPly: boolean
-  twoPlyK: number
-  twoPlySamples: number
   timeBudgetMs: number
   /**
    * Deterministic cap on endgame search nodes. Counted at the cartesian-product leaf,
@@ -63,20 +59,12 @@ export interface SolverOptions {
   disableOpeners?: boolean
 }
 
-/**
- * `endgameJointLimit` / `endgameNodeBudget` are shared by both modes: they describe
- * where the endgame search finishes, which is a property of the search itself, not
- * of whether 2-ply entropy refinement is switched on. Both come from the measured
- * sweep in BENCHMARKS.md "Endgame calibration" — do not adjust them by feel.
- */
+/** Both come from the measured sweep in BENCHMARKS.md "Endgame calibration" — do not adjust them by feel. */
 const ENDGAME_JOINT_LIMIT = 100
 const ENDGAME_NODE_BUDGET = 1_200_000
 
-export function defaultOptions(mode: 'lite' | 'deep'): SolverOptions {
-  const endgame = { endgameJointLimit: ENDGAME_JOINT_LIMIT, endgameNodeBudget: ENDGAME_NODE_BUDGET }
-  return mode === 'deep'
-    ? { mode, topN: 10, ...endgame, twoPly: true, twoPlyK: 16, twoPlySamples: 48, timeBudgetMs: 1500 }
-    : { mode, topN: 10, ...endgame, twoPly: false, twoPlyK: 0, twoPlySamples: 0, timeBudgetMs: 1500 }
+export function defaultOptions(): SolverOptions {
+  return { topN: 10, endgameJointLimit: ENDGAME_JOINT_LIMIT, endgameNodeBudget: ENDGAME_NODE_BUDGET, timeBudgetMs: 1500 }
 }
 
 export function defaultMaxGuesses(boardCount: number): number {

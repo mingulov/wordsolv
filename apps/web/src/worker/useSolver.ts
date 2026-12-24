@@ -1,17 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { GameState } from '@wordsolv/solver-core'
-import type { ResultReply, SolveMode, SuggestRequest, WorkerReply } from './protocol'
-
-const BUSY_DELAY_MS = 150
+import { dictUrlFor, m0UrlFor } from '../state/types'
+import type { ErrorReply, ProgressReply, Reply, SuggestRequest, WorkerReply } from './protocol'
 
 export interface SolverHook {
-  reply: ResultReply | null
+  reply: Reply | null
   /** the exact state `reply` was computed for */
   replyState: GameState | null
-  busy: boolean
-  progress: string | null
-  error: string | null
-  requestSuggest: (state: GameState, mode: SolveMode, dictUrl: string, m0Url: string, m1Url: string | null) => void
+  progress: ProgressReply['message'] | null
+  error: ErrorReply['message'] | null
+  requestSuggest: (state: GameState) => void
 }
 
 export function useSolver(): SolverHook {
@@ -19,52 +17,34 @@ export function useSolver(): SolverHook {
   const idRef = useRef(0)
   const lastReq = useRef<SuggestRequest | null>(null)
   const retried = useRef(false)
-  const busyTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const [reply, setReply] = useState<ResultReply | null>(null)
-  const [replyState, setReplyState] = useState<GameState | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [progress, setProgress] = useState<string | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  const [answer, setAnswer] = useState<{ reply: Reply; state: GameState } | null>(null)
+  const [progress, setProgress] = useState<ProgressReply['message'] | null>(null)
+  const [error, setError] = useState<ErrorReply['message'] | null>(null)
 
   const spawn = useCallback((): Worker => {
     const w = new Worker(new URL('./solver.worker.ts', import.meta.url), { type: 'module' })
     w.onmessage = (e: MessageEvent<WorkerReply>) => {
       const msg = e.data
       if (msg.id !== idRef.current) return // stale reply
-      if (msg.type === 'progress') {
-        setProgress(msg.message)
-        return
-      }
-      if (busyTimer.current) {
-        clearTimeout(busyTimer.current)
-        busyTimer.current = null
-      }
-      setBusy(false)
-      setProgress(null)
-      if (msg.type === 'result') {
-        retried.current = false
-        setError(null)
-        setReply(msg)
-        setReplyState(lastReq.current?.state ?? null)
-      } else {
-        setError(msg.message)
-      }
+      setProgress(msg.type === 'progress' ? msg.message : null)
+      if (msg.type === 'progress') return
+      if (msg.type === 'error') return setError(msg.message)
+      retried.current = false
+      if (msg.type === 'details') return setAnswer((a) => a && { ...a, reply: { ...a.reply, ratings: msg.ratings, repairs: msg.repairs } })
+      const { result, contradictions, unknownGuesses } = msg
+      setError(null)
+      setAnswer({ reply: { result, contradictions, unknownGuesses, ratings: null, repairs: [] }, state: lastReq.current!.state })
     }
     w.onerror = () => {
       w.terminate()
       workerRef.current = null
-      if (!retried.current && lastReq.current) {
-        retried.current = true
-        const next = spawn()
-        workerRef.current = next
-        next.postMessage(lastReq.current)
-      } else {
-        if (busyTimer.current) {
-          clearTimeout(busyTimer.current)
-          busyTimer.current = null
-        }
-        setBusy(false)
+      if (retried.current) {
+        setProgress(null)
         setError('engine')
+      } else {
+        retried.current = true
+        workerRef.current = spawn()
+        workerRef.current.postMessage(lastReq.current)
       }
     }
     return w
@@ -73,16 +53,13 @@ export function useSolver(): SolverHook {
   useEffect(() => () => workerRef.current?.terminate(), [])
 
   const requestSuggest = useCallback(
-    (state: GameState, mode: SolveMode, dictUrl: string, m0Url: string, m1Url: string | null) => {
-      if (!workerRef.current) workerRef.current = spawn()
-      const req: SuggestRequest = { id: ++idRef.current, type: 'suggest', state, mode, dictUrl, m0Url, m1Url }
-      lastReq.current = req
-      if (busyTimer.current) clearTimeout(busyTimer.current)
-      busyTimer.current = setTimeout(() => setBusy(true), BUSY_DELAY_MS)
-      workerRef.current.postMessage(req)
+    (state: GameState) => {
+      workerRef.current ??= spawn()
+      lastReq.current = { id: ++idRef.current, type: 'suggest', state, dictUrl: dictUrlFor(state), m0Url: m0UrlFor(state) }
+      workerRef.current.postMessage(lastReq.current)
     },
     [spawn],
   )
 
-  return { reply, replyState, busy, progress, error, requestSuggest }
+  return { reply: answer?.reply ?? null, replyState: answer?.state ?? null, progress, error, requestSuggest }
 }

@@ -1,5 +1,4 @@
 import { newGame, parseGameState, serializeGameState, type Language } from '@wordsolv/solver-core'
-import type { SolveMode } from '../worker/protocol'
 import { MAX_GUESSES } from './gameReducer'
 import { read, setAside, write, type SaveResult } from './storage'
 import type { Session } from './types'
@@ -111,15 +110,13 @@ export function newSession(
   language: Language,
   wordLength: number,
   boardCount: number,
-  maxGuesses: number | undefined,
-  mode: SolveMode,
+  maxGuesses?: number,
 ): Session {
   const state = newGame(language, wordLength, boardCount, maxGuesses)
   return {
     id: crypto.randomUUID(),
     name: `${language.toUpperCase()} ${wordLength}×${boardCount} — ${new Date().toLocaleDateString()}`,
     state,
-    mode,
     updatedAt: Date.now(),
   }
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SemanticResult, SemanticState } from '@wordsolv/semantic-core'
 import SemanticWorker from './semantic.worker?worker'
 import { semanticAssetUrls } from '../state/semanticAssets'
@@ -7,43 +7,53 @@ import type { SemanticReply } from './semanticProtocol'
 export interface SemanticSolverHook {
   result: SemanticResult | null
   busy: boolean
-  error: string | null
+  /** Bytes of the big data file received so far, while it is being downloaded. */
+  loaded: number | null
+  error: 'network' | 'engine' | null
+  retry: () => void
 }
 
-export function useSemanticSolver(state: SemanticState | null, limit: number): SemanticSolverHook {
+export function useSemanticSolver(state: SemanticState, limit: number): SemanticSolverHook {
   const workerRef = useRef<Worker | null>(null)
   const idRef = useRef(0)
   const [result, setResult] = useState<SemanticResult | null>(null)
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [loaded, setLoaded] = useState<number | null>(null)
+  const [error, setError] = useState<SemanticSolverHook['error']>(null)
 
-  useEffect(() => {
+  const spawn = (): Worker => {
     const worker = new SemanticWorker()
-    workerRef.current = worker
-    worker.onmessage = (e: MessageEvent<SemanticReply>) => {
-      const reply = e.data
-      if (reply.id !== idRef.current) return // stale reply: a newer request is current
-      if (reply.loading) return
+    const finish = (problem: SemanticSolverHook['error']): void => {
       setBusy(false)
-      if (reply.error) {
-        setError(reply.error)
-        return
-      }
-      setError(null)
-      if (reply.result) setResult(reply.result)
+      setLoaded(null)
+      setError(problem)
     }
-    return () => {
+    worker.onmessage = ({ data: reply }: MessageEvent<SemanticReply>) => {
+      if (reply.id !== idRef.current) return // stale reply: a newer request is current
+      if ('loaded' in reply) return setLoaded(reply.loaded)
+      finish('error' in reply ? reply.error : null)
+      if ('result' in reply) setResult(reply.result)
+    }
+    worker.onerror = () => {
       worker.terminate()
-      workerRef.current = null
+      workerRef.current = null // the next request starts a new one
+      finish('engine')
     }
-  }, [])
+    return worker
+  }
 
-  useEffect(() => {
-    if (!state) return
-    const id = ++idRef.current
+  const request = useCallback((): void => {
     setBusy(true)
-    workerRef.current?.postMessage({ id, state, limit, urls: semanticAssetUrls() })
+    setError(null)
+    workerRef.current ??= spawn()
+    workerRef.current.postMessage({ id: ++idRef.current, state, limit, urls: semanticAssetUrls() })
   }, [state, limit])
 
-  return { result, busy, error }
+  useEffect(request, [request])
+  useEffect(() => () => {
+    workerRef.current?.terminate()
+    workerRef.current = null
+  }, [])
+
+  return { result, busy, loaded, error, retry: request }
 }

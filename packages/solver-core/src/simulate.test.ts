@@ -6,7 +6,7 @@ import { defaultOptions } from './types'
 import { suggestEntropy } from './entropy'
 
 const entropySuggester: Suggester = (state, dict) => ({
-  suggestions: suggestEntropy(state, dict, defaultOptions('lite')),
+  suggestions: suggestEntropy(state, dict, defaultOptions()),
   boards: [],
 })
 

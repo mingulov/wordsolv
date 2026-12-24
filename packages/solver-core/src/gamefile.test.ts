@@ -9,12 +9,10 @@ describe('parseGameFile: headers', () => {
   it('parses headers in any order with defaults', () => {
     const r = parseGameFile('boards 4\nlang ru\nlen 5\n')
     expect(r.state).toMatchObject({ language: 'ru', wordLength: 5, boardCount: 4, maxGuesses: 9 })
-    expect(r.mode).toBe('deep')
     expect(r.state.guesses).toEqual([])
   })
-  it('honors mode and max overrides', () => {
-    const r = parseGameFile('lang en\nlen 5\nboards 1\nmode lite\nmax 8\n')
-    expect(r.mode).toBe('lite')
+  it('honors a max override and accepts the mode line of older files', () => {
+    const r = parseGameFile('lang en\nlen 5\nboards 1\nmode deep\nmax 8\n')
     expect(r.state.maxGuesses).toBe(8)
   })
   it('rejects out-of-range and malformed headers with line numbers', () => {
@@ -41,7 +39,6 @@ describe('parseGameFile: header-key words as guesses', () => {
   })
   it('still parses "mode lite" as a header (2nd token is not group-shaped)', () => {
     const r = parseGameFile('lang en\nlen 4\nboards 1\nmode lite\n')
-    expect(r.mode).toBe('lite')
     expect(r.state.guesses).toEqual([])
   })
   it('still parses "max 12" as a header (2-char token ≠ len)', () => {
@@ -114,7 +111,6 @@ describe('gameFileTemplate', () => {
     const r = parseGameFile(gameFileTemplate('ru', 5, 4))
     expect(r.state).toMatchObject({ language: 'ru', wordLength: 5, boardCount: 4, maxGuesses: 9 })
     expect(r.state.guesses).toEqual([])
-    expect(r.mode).toBe('deep')
   })
   it('contains the symbol legend', () => {
     expect(gameFileTemplate('en', 5, 1)).toMatch(/\+ correct place/)
@@ -168,33 +164,18 @@ describe('serializeGameFile', () => {
     const out = serializeGameFile(orig.state)
     const rt = parseGameFile(out)
     expect(rt.state).toEqual(orig.state)
-    expect(rt.mode).toBe('deep')
     expect(out).toContain('crane +++++')
     // derived row for solved board 1 must serialize as '.'
     expect(out.split('\n').find((l) => l.startsWith('slate'))).toContain(' . ')
   })
-  it('emits mode line only for lite, max only when non-default', () => {
-    const r = parseGameFile('lang ru\nlen 5\nboards 4\nmode lite\nmax 10\n')
-    const out = serializeGameFile(r.state, 'lite')
-    expect(out).toContain('mode lite')
+  it('emits max only when non-default', () => {
+    const r = parseGameFile('lang ru\nlen 5\nboards 4\nmax 10\n')
+    const out = serializeGameFile(r.state)
     expect(out).toContain('max 10')
     const d = parseGameFile('lang ru\nlen 5\nboards 4\n')
     const out2 = serializeGameFile(d.state)
-    expect(out2).not.toContain('mode')
     expect(out2).not.toContain('max')
     expect(parseGameFile(out2).state.maxGuesses).toBe(9)
-  })
-  it('emits an explicit "mode deep" header when passed \'deep\', so a missing header unambiguously means "unspecified"', () => {
-    const d = parseGameFile('lang ru\nlen 5\nboards 4\n')
-    const out = serializeGameFile(d.state, 'deep')
-    expect(out).toContain('mode deep')
-    expect(parseGameFile(out).mode).toBe('deep')
-  })
-  it('round-trips deep and lite mode headers exactly, distinguishing them from "no mode passed"', () => {
-    const d = parseGameFile('lang ru\nlen 5\nboards 4\n')
-    expect(serializeGameFile(d.state, 'deep')).toContain('mode deep')
-    expect(serializeGameFile(d.state, 'lite')).toContain('mode lite')
-    expect(serializeGameFile(d.state)).not.toMatch(/^mode /m)
   })
 })
 

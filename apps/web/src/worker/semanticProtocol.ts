@@ -14,9 +14,10 @@ export interface SemanticRequest {
   urls: SemanticAssetUrls
 }
 
-export interface SemanticReply {
-  id: number
-  result?: SemanticResult
-  error?: string
-  loading?: 'assets'
-}
+export type SemanticReply = { id: number } & (
+  | { result: SemanticResult }
+  /** `network`: the data could not be loaded. */
+  | { error: 'network' | 'engine' }
+  /** Bytes of the big data file received so far. */
+  | { loaded: number }
+)

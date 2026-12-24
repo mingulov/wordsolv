@@ -1,4 +1,4 @@
-#wordsolv-dict v1 en 6 3500
+#wordsolv-dict v1 en 6 3535
 really
 people
 little
@@ -3499,6 +3499,41 @@ lumbar
 whirrs
 heifer
 fumble
+gerbil
+eyelid
+dugout
+slider
+mailer
+router
+pulley
+lender
+cutlet
+geyser
+mimosa
+airbag
+fedora
+cashew
+lentil
+puffin
+sorbet
+quinoa
+median
+minnow
+choker
+mussel
+teepee
+resale
+butane
+mitten
+adverb
+curler
+cursor
+hubcap
+leaker
+markup
+plugin
+pompom
+prefix
 aahing
 aaliis
 aarrgh
@@ -3614,7 +3649,6 @@ adorns
 adroit
 adsorb
 advect
-adverb
 adytum
 adzuki
 aecial
@@ -4922,7 +4956,6 @@ busmen
 bussed
 busses
 bustic
-butane
 butene
 buteos
 butled
@@ -5118,7 +5151,6 @@ casein
 casern
 cashaw
 cashes
-cashew
 cashoo
 casini
 casita
@@ -5316,7 +5348,6 @@ chivvy
 choana
 chocks
 choirs
-choker
 chokey
 choler
 cholla
@@ -5865,13 +5896,11 @@ curies
 curios
 curite
 curium
-curler
 curlew
 curran
 curred
 currie
 curser
-cursor
 curtal
 curter
 curtly
@@ -5897,7 +5926,6 @@ cuteys
 cuties
 cutins
 cutlas
-cutlet
 cutoff
 cutout
 cuttle
@@ -6491,7 +6519,6 @@ duenna
 duffer
 duffle
 dugong
-dugout
 duiker
 duking
 dulcet
@@ -6897,7 +6924,6 @@ eyebar
 eyecup
 eyeful
 eyelet
-eyelid
 eyries
 fabled
 fabler
@@ -7004,7 +7030,6 @@ fecial
 feckly
 fecula
 fecund
-fedora
 feebly
 feeing
 feeler
@@ -7600,7 +7625,6 @@ geodes
 geodic
 geoids
 gerahs
-gerbil
 gerent
 germen
 gerund
@@ -7609,7 +7633,6 @@ gestic
 getter
 getups
 gewgaw
-geyser
 gharri
 gharry
 ghauts
@@ -8324,7 +8347,6 @@ hoyden
 hoyles
 hubbly
 hubbub
-hubcap
 hubris
 huckle
 huffed
@@ -9164,7 +9186,6 @@ leachy
 leaded
 leaden
 leafed
-leaker
 leally
 lealty
 leaner
@@ -9205,12 +9226,10 @@ lemans
 lemmas
 lemony
 lemurs
-lender
 lenity
 lensed
 lenten
 lentic
-lentil
 lentos
 leones
 lepton
@@ -9557,7 +9576,6 @@ mahout
 mahzor
 maigre
 maihem
-mailer
 mailes
 maills
 maimer
@@ -9629,7 +9647,6 @@ margay
 marges
 marish
 markka
-markup
 marled
 marmot
 marque
@@ -9712,7 +9729,6 @@ medfly
 mediad
 mediae
 medial
-median
 medias
 medick
 medico
@@ -9833,7 +9849,6 @@ mimbar
 mimeos
 mimers
 miming
-mimosa
 minced
 mincer
 minces
@@ -9844,7 +9859,6 @@ minims
 minish
 minium
 minkes
-minnow
 minted
 minter
 minuet
@@ -9887,7 +9901,6 @@ mitier
 mitral
 mitred
 mitres
-mitten
 mixers
 mixups
 mizens
@@ -10078,7 +10091,6 @@ muskie
 muskit
 muslin
 mussed
-mussel
 musses
 musted
 mustee
@@ -11144,7 +11156,6 @@ pomelo
 pommee
 pommel
 pommie
-pompom
 pompon
 ponced
 ponces
@@ -11232,7 +11243,6 @@ precis
 precut
 preens
 prefab
-prefix
 prelim
 preman
 premed
@@ -11324,7 +11334,6 @@ pucker
 puddly
 pueblo
 puffer
-puffin
 pugged
 puggry
 pugree
@@ -11334,7 +11343,6 @@ pulers
 puling
 puller
 pullet
-pulley
 pullup
 pulpal
 pulped
@@ -11460,7 +11468,6 @@ quills
 quilts
 quinic
 quinin
-quinoa
 quinol
 quinsy
 quinta
@@ -11866,7 +11873,6 @@ rerose
 reruns
 resaid
 resail
-resale
 resawn
 resaws
 resays
@@ -12126,7 +12132,6 @@ roused
 rouser
 rouses
 rousts
-router
 rouths
 rovers
 roving
@@ -12857,7 +12862,6 @@ sleuth
 slewed
 slicer
 slicks
-slider
 sliest
 slimed
 slimes
@@ -13027,7 +13031,6 @@ sopite
 sopors
 sopped
 sorbed
-sorbet
 sorbic
 sordor
 sorels
@@ -13655,7 +13658,6 @@ teemed
 teemer
 teener
 teensy
-teepee
 teeter
 teethe
 tegmen

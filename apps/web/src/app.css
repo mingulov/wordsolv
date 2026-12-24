@@ -55,6 +55,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: va
 .actions .btn.primary { flex-grow: 3; }
 .banner { padding: 10px 14px; border-radius: 12px; background: var(--card); border: 1px solid var(--line); font-size: 15px; margin-top: 8px; }
 .banner.error { border-color: var(--danger); }
+.banner .btn { margin-top: 8px; }
 .banner.warn { border-color: var(--t1); }
 .banner.good { background: var(--t2); color: var(--t2f); font-weight: 700; text-align: center; }
 .notice {
@@ -148,6 +149,7 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: va
 /* Start page and Contexto: ordinary scrolling pages */
 .page { min-height: 100dvh; padding-bottom: 24px; }
 .page > h2, .page section > h2 { margin: 20px 4px 8px; }
+.page section > .dim { margin: 0 4px 8px; }
 .logo { font-size: 22px !important; letter-spacing: -0.02em; }
 .intro { color: var(--dim); margin: 0 4px; }
 .card { background: var(--card); border-radius: 16px; padding: 14px; box-shadow: var(--shadow); text-align: left; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
@@ -199,6 +201,8 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: va
 .guess-text.warm { --heat: color-mix(in srgb, var(--t1) 38%, var(--card)); }
 .guess-text.far { --heat: var(--card2); }
 .remove { color: var(--dim); }
+
+progress { width: 100%; height: 8px; accent-color: var(--accent); }
 
 /* A picture of a game */
 .picture { cursor: pointer; position: relative; display: grid; place-items: center; }

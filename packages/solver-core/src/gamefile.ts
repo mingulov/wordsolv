@@ -4,7 +4,6 @@ import { defaultMaxGuesses, newGame, solvedWordOf, type GameState, type Language
 
 export interface ParsedGameFile {
   state: GameState
-  mode: 'deep' | 'lite'
   /** 1-based file line of each guess, for user-facing messages. */
   guessLines: number[]
   warnings: string[]
@@ -77,7 +76,6 @@ export function parseGameFile(text: string): ParsedGameFile {
   let lang: Language | null = null
   let len = 0
   let boards = 0
-  let mode: 'deep' | 'lite' = 'deep'
   let max: number | undefined
   let state: GameState | null = null
   const guessLines: number[] = []
@@ -106,8 +104,8 @@ export function parseGameFile(text: string): ParsedGameFile {
         boards = Number(v)
         if (!Number.isInteger(boards) || boards < 1 || boards > 16) fail(lineNo, `boards must be 1..16, got "${v}"`)
       } else if (tokens[0] === 'mode') {
+        // No effect: older files name one of two solver modes, and must still load.
         if (v !== 'deep' && v !== 'lite') fail(lineNo, `mode must be deep or lite, got "${v}"`)
-        mode = v
       } else {
         max = Number(v)
         if (!Number.isInteger(max) || max < 1) fail(lineNo, `max must be a positive integer, got "${v}"`)
@@ -171,7 +169,7 @@ export function parseGameFile(text: string): ParsedGameFile {
     if (!lang || !len || !boards) throw new Error('no game found: lang, len and boards headers are required')
     state = newGame(lang, len, boards, max)
   }
-  return { state, mode, guessLines, warnings }
+  return { state, guessLines, warnings }
 }
 
 export function gameFileTemplate(lang: Language, len: number, boards: number): string {
@@ -186,7 +184,6 @@ export function gameFileTemplate(lang: Language, len: number, boards: number): s
     `lang ${lang}`,
     `len ${len}`,
     `boards ${boards}`,
-    'mode deep',
     '',
   ].join('\n')
 }
@@ -231,14 +228,13 @@ const SYM_OUT = ['-', '*', '+'] // gray, yellow, green
  * state whose post-solve rows are true scores against the solution — which
  * is every state this codebase produces).
  */
-export function serializeGameFile(state: GameState, mode?: 'deep' | 'lite'): string {
+export function serializeGameFile(state: GameState): string {
   const lines: string[] = [
     '# wordsolv game file',
     `lang ${state.language}`,
     `len ${state.wordLength}`,
     `boards ${state.boardCount}`,
   ]
-  if (mode === 'deep' || mode === 'lite') lines.push(`mode ${mode}`)
   if (state.maxGuesses !== defaultMaxGuesses(state.boardCount)) lines.push(`max ${state.maxGuesses}`)
   lines.push('')
   const done = allGreen(state.wordLength)

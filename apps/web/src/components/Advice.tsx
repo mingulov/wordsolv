@@ -2,10 +2,10 @@ import type { JSX } from 'react'
 import type { Suggestion } from '@wordsolv/solver-core'
 import { useI18n, type I18n } from '../i18n'
 import { reasonFor, usefulSuggestions } from '../state/position'
-import type { ResultReply } from '../worker/protocol'
+import type { Reply } from '../worker/protocol'
 
 interface Props {
-  reply: ResultReply | null
+  reply: Reply | null
   /** False while `reply` belongs to an older position. */
   current: boolean
   played: string[]
@@ -15,7 +15,7 @@ interface Props {
   onPick: (words: string[]) => void
 }
 
-function reasonText(s: Suggestion, reply: ResultReply, { t }: I18n): string {
+function reasonText(s: Suggestion, reply: Reply, { t }: I18n): string {
   const reason = reasonFor(s, reply)
   if (reason.kind !== 'answer') return t(reason.kind === 'opening' ? 'advice.opening' : 'advice.narrow')
   if (reply.result.boards.length === 1) return t(reason.sure ? 'advice.answer' : 'advice.maybe')

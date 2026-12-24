@@ -95,7 +95,7 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
 
   const start = (kind: GameKind): void => {
     update({ last: kind })
-    onOpen(newSession(kind.language, kind.wordLength, kind.boardCount, kind.maxGuesses, 'auto'))
+    onOpen(newSession(kind.language, kind.wordLength, kind.boardCount, kind.maxGuesses))
   }
   const startOther = (): void => {
     const limit = maxGuesses.trim() === '' ? undefined : Number(maxGuesses)

@@ -52,7 +52,7 @@ export async function pastePictures(): Promise<Blob[]> {
 
 const SHARED = 'shared-pictures'
 
-/** Pictures that another app shared with this one; `public/share.js` puts them there. They are given out once. */
+/** Pictures that another app shared with this one; `public/sw-extra.js` puts them there. They are given out once. */
 export async function takeSharedPictures(): Promise<Blob[]> {
   try {
     const cache = await caches.open(SHARED)

@@ -34,23 +34,25 @@ describe('parsePaste', () => {
   })
 
   it('warns and skips a duplicate word', () => {
-    const { state, warnings } = parsePaste('вода 299\nвода 300', 'contextno-ru')
+    const { state, ignored } = parsePaste('вода 299\nвода 300', 'contextno-ru')
     expect(state.observations).toHaveLength(1)
-    expect(warnings[0]).toMatch(/line 2/)
+    expect(ignored).toEqual(['2: вода 300'])
   })
 
-  // A genuine "word rank" pair whose rank token is neither a marker nor an integer still
-  // hard-errors. (Previously this fixture was the 3-token phrase "что это такое" — but a
-  // tail of 2+ tokens that isn't a recognised marker is now read as an unrelated phrase
-  // (page-dump ad text, a page title) and warned about instead of erroring; see the
-  // multi-line/page-dump tests below. A single stray non-integer token is unambiguous, so
-  // it keeps the hard error.)
-  it('throws with a line number on an unparseable line', () => {
-    expect(() => parsePaste('вода 299\nозеро abc', 'contextno-ru')).toThrow(/line 2: /)
+  it.each([
+    'озеро abc', 'Основные правила', 'вода 0', 'вода -5', 'вода 3.5', 'вода 99999999999999999999', '299 вода лишнее', '4 / попыток',
+  ])('skips "%s" and still reads the rest', (line) => {
+    const { state, ignored } = parsePaste(`снег 206\n${line}\nлес 111`, 'contextno-ru')
+    expect(state.observations.map((o) => o.word)).toEqual(['снег', 'лес'])
+    expect(ignored).toEqual([`2: ${line}`])
   })
 
-  it('throws on a rank below 1', () => {
-    expect(() => parsePaste('вода 0', 'contextno-ru')).toThrow(/line 1: /)
+  it('reads numbers with spaces or a number sign, words with a hyphen, and notes after "#"', () => {
+    const { state, ignored } = parsePaste('вода 1 234\nбизнес-центр\n12 345\nлес №7\nснег 206 # близко\n1 500 поле\n4 попыток', 'contextno-ru')
+    expect(state.observations.map((o) => [o.word, o.feedback.kind === 'rank' && o.feedback.rank])).toEqual([
+      ['вода', 1234], ['бизнес-центр', 12345], ['лес', 7], ['снег', 206], ['поле', 1500],
+    ])
+    expect(ignored).toEqual(['7: 4 попыток'])
   })
 
   it('accepts all rejected markers', () => {
@@ -86,37 +88,9 @@ describe('parsePaste', () => {
     expect(again.providerId).toBe('my-provider')
   })
 
-  it('handles negative rank as error', () => {
-    expect(() => parsePaste('вода -5', 'contextno-ru')).toThrow(/line 1: /)
-  })
-
-  // Finding 2: the rank-then-word branch must require exactly two tokens, same as
-  // the word-then-rank branch, so a stray trailing token cannot get folded into "word".
-  it('rejects a rank-then-word line with a trailing extra token', () => {
-    expect(() => parsePaste('299 вода лишнее', 'contextno-ru')).toThrow(/line 1: /)
-  })
-
-  it('does not fold a trailing token into a multi-word "word" for rank-then-word', () => {
-    // Guard against silently accepting {word: "вода лишнее", rank: 299}.
-    let caught: unknown
-    try {
-      parsePaste('299 вода лишнее', 'contextno-ru')
-    } catch (e) {
-      caught = e
-    }
-    expect(caught).toBeInstanceOf(Error)
-  })
-
-  // Finding 4: reject ranks that would lose precision as a non-safe-integer number.
-  it('rejects a rank above Number.MAX_SAFE_INTEGER', () => {
-    expect(() => parsePaste('вода 99999999999999999999', 'contextno-ru')).toThrow(/line 1: /)
-  })
-
   // Finding 3: JSON detection must cover arrays too, and malformed JSON must not leak
   // a bare SyntaxError with no "line N:"-style context.
   it('routes a top-level JSON array through JSON parsing, not the line grammar', () => {
-    // Before the fix this produced the misleading `line 1: expected "word rank", got "[...]"`.
-    expect(() => parsePaste('["a","b"]', 'contextno-ru')).not.toThrow(/expected "word rank"/)
     expect(() => parsePaste('["a","b"]', 'contextno-ru')).toThrow(/object/)
   })
 
@@ -133,24 +107,17 @@ describe('parsePaste', () => {
     ])
   })
 
-  // Finding 5b: line numbers in errors must count blank/comment lines that precede the error.
-  it('reports the correct line number past leading blanks and comments', () => {
-    expect(() =>
-      parsePaste('# note\n\nвода 299\nозеро abc', 'contextno-ru'),
-    ).toThrow(/line 4: /)
-  })
-
   describe('page-dump paste (word and rank on separate lines)', () => {
     it('pairs a word-only line with the integer-only line that follows it', () => {
-      const { state, warnings } = parsePaste('вода\n299', 'contextno-ru')
+      const { state, ignored } = parsePaste('вода\n299', 'contextno-ru')
       expect(state.observations).toEqual([{ word: 'вода', feedback: { kind: 'rank', rank: 299 } }])
-      expect(warnings).toEqual([])
+      expect(ignored).toEqual([])
     })
 
     it('skips a label line and its dangling value', () => {
-      const { state, warnings } = parsePaste('Игра:\nИгра #30\nвода\n299', 'contextno-ru')
+      const { state, ignored } = parsePaste('Игра:\nИгра #30\nвода\n299', 'contextno-ru')
       expect(state.observations).toEqual([{ word: 'вода', feedback: { kind: 'rank', rank: 299 } }])
-      expect(warnings).toEqual([])
+      expect(ignored).toEqual([])
     })
 
     it('skips a bare label with no following line', () => {
@@ -159,56 +126,52 @@ describe('parsePaste', () => {
     })
 
     it('skips lines that cannot be part of a word: emoji, symbols, and stray "#" content', () => {
-      const { state, warnings } = parsePaste('🏆\n✕\nИгра #30\nвода\n299', 'contextno-ru')
+      const { state, ignored } = parsePaste('🏆\n✕\nИгра #30\nвода\n299', 'contextno-ru')
       expect(state.observations).toEqual([{ word: 'вода', feedback: { kind: 'rank', rank: 299 } }])
-      expect(warnings).toEqual([])
+      expect(ignored).toEqual([])
     })
 
     it('warns and skips a word-only line with no following rank', () => {
-      const { state, warnings } = parsePaste('подсказка\n\nвода\n299', 'contextno-ru')
+      const { state, ignored } = parsePaste('подсказка\n\nвода\n299', 'contextno-ru')
       expect(state.observations).toEqual([{ word: 'вода', feedback: { kind: 'rank', rank: 299 } }])
-      expect(warnings).toHaveLength(1)
-      expect(warnings[0]).toMatch(/line 1.*подсказка.*no following rank/)
+      expect(ignored).toEqual(['1: подсказка'])
     })
 
     it('warns and skips a multi-word phrase with no rank (page footer/ad text)', () => {
-      const { state, warnings } = parsePaste(
+      const { state, ignored } = parsePaste(
         'вода\n299\nПроверить сочинение ЕГЭ',
         'contextno-ru',
       )
       expect(state.observations).toEqual([{ word: 'вода', feedback: { kind: 'rank', rank: 299 } }])
-      expect(warnings).toHaveLength(1)
-      expect(warnings[0]).toMatch(/line 3.*проверить.*no following rank/)
+      expect(ignored).toEqual(['3: Проверить сочинение ЕГЭ'])
     })
 
     it('warns and skips an integer-only line with no preceding word', () => {
-      const { state, warnings } = parsePaste('4\nвода\n299', 'contextno-ru')
+      const { state, ignored } = parsePaste('4\nвода\n299', 'contextno-ru')
       expect(state.observations).toEqual([{ word: 'вода', feedback: { kind: 'rank', rank: 299 } }])
-      expect(warnings).toHaveLength(1)
-      expect(warnings[0]).toMatch(/line 1.*no preceding word/)
+      expect(ignored).toEqual(['1: 4'])
     })
 
     it('silently drops an exact multi-line duplicate (same word, same rank)', () => {
-      const { state, warnings } = parsePaste('дерево\n33\nдерево\n33', 'contextno-ru')
+      const { state, ignored } = parsePaste('дерево\n33\nдерево\n33', 'contextno-ru')
       expect(state.observations).toEqual([{ word: 'дерево', feedback: { kind: 'rank', rank: 33 } }])
-      expect(warnings).toEqual([])
+      expect(ignored).toEqual([])
     })
 
     it('still warns on a multi-line duplicate with a conflicting rank', () => {
-      const { state, warnings } = parsePaste('дерево\n33\nдерево\n40', 'contextno-ru')
+      const { state, ignored } = parsePaste('дерево\n33\nдерево\n40', 'contextno-ru')
       expect(state.observations).toEqual([{ word: 'дерево', feedback: { kind: 'rank', rank: 33 } }])
-      expect(warnings).toHaveLength(1)
-      expect(warnings[0]).toMatch(/duplicate word "дерево"/)
+      expect(ignored).toEqual(['3: дерево 40'])
     })
 
     it('mixes single-line and multi-line pairs in the same paste', () => {
-      const { state, warnings } = parsePaste('лес 111\nполе\n222\nречка: 333', 'contextno-ru')
+      const { state, ignored } = parsePaste('лес 111\nполе\n222\nречка: 333', 'contextno-ru')
       expect(state.observations).toEqual([
         { word: 'лес', feedback: { kind: 'rank', rank: 111 } },
         { word: 'поле', feedback: { kind: 'rank', rank: 222 } },
         { word: 'речка', feedback: { kind: 'rank', rank: 333 } },
       ])
-      expect(warnings).toEqual([])
+      expect(ignored).toEqual([])
     })
 
     // Verbatim capture from контекстно.рф via Android Chrome's "copy" action: word and
@@ -243,7 +206,7 @@ describe('parsePaste', () => {
     ].join('\n')
 
     it('extracts exactly the four distinct guesses from the real Android page dump', () => {
-      const { state, warnings } = parsePaste(ANDROID_CHROME_DUMP, 'contextno-ru')
+      const { state, ignored } = parsePaste(ANDROID_CHROME_DUMP, 'contextno-ru')
       expect(state.observations).toEqual([
         { word: 'дерево', feedback: { kind: 'rank', rank: 33 } },
         { word: 'снег', feedback: { kind: 'rank', rank: 206 } },
@@ -255,7 +218,7 @@ describe('parsePaste', () => {
       expect(state.observations.some((o) => o.word === 'попыток')).toBe(false)
       expect(state.observations.some((o) => o.word === 'игра')).toBe(false)
       // Every skipped word-with-no-rank produced a warning, not a thrown error.
-      expect(warnings.length).toBeGreaterThan(0)
+      expect(ignored.length).toBeGreaterThan(0)
     })
 
     it('round-trips the real Android page dump through parsePaste -> serializeState -> parsePaste', () => {
