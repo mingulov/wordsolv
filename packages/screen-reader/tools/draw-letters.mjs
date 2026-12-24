@@ -1,10 +1,10 @@
 // Draws every letter in many fonts, as tiles of a game, and stores the pixels for train.ts. See README.md.
-// Usage: npx tsx tools/draw-letters.mjs <folder with @fontsource packages> <output folder>
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
+import { readCommand } from '../../solver-core/bin/cli'
 import { HELD_OUT } from './pictures'
 
-const [FS, OUT] = process.argv.slice(2)
+const { files: [FS, OUT] } = readCommand('draw-letters <folder with @fontsource packages> <output folder>', {}, 2)
 mkdirSync(OUT, { recursive: true })
 const SYSTEM = ['Liberation Sans', 'DejaVu Sans', 'Noto Sans', 'Lato', 'Carlito', 'Ubuntu', 'Nimbus Sans', 'Liberation Sans Narrow', 'Noto Sans Display', 'URW Gothic', 'Liberation Serif']
 const RU = 'абвгдежзийклмнопрстуфхцчшщъыьэюяё', EN = 'abcdefghijklmnopqrstuvwxyz'

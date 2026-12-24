@@ -31,11 +31,11 @@ function validLast(value: unknown): Settings['last'] {
   return ok && (maxGuesses === undefined || inRange(maxGuesses, 1, 50)) ? (value as unknown as Settings['last']) : undefined
 }
 
-export function loadSettings(): Settings {
+export function loadSettings(raw = read(KEY)): Settings {
   const defaults = defaultSettings()
   let stored: unknown = null
   try {
-    stored = JSON.parse(read(KEY) ?? 'null')
+    stored = JSON.parse(raw ?? 'null')
   } catch {
     /* damaged: use the defaults */
   }
@@ -56,4 +56,9 @@ export function loadSettings(): Settings {
 
 export function saveSettings(settings: Settings): void {
   write(KEY, JSON.stringify(settings))
+}
+
+/** Settings from a downloaded file. */
+export function restoreSettings(raw: string): void {
+  saveSettings(loadSettings(raw))
 }

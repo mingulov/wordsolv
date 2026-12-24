@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest'
-import type { SemanticState } from '@wordsolv/semantic-core'
+import { newSemanticState, type SemanticState } from '@wordsolv/semantic-core'
 import { loadSemanticSession, mergePaste, saveSemanticSession } from './semanticSession'
 
 const KEY = 'wordsolv.semantic.v1'
@@ -39,6 +39,12 @@ it('sets damaged data aside', () => {
   localStorage.setItem(KEY, '{"schemaVersion":1}')
   expect(loadSemanticSession().observations).toEqual([])
   expect(localStorage.getItem('wordsolv:quarantine')).toBe('{"schemaVersion":1}')
+})
+
+it('sets a game of an unknown provider aside: nothing could be suggested for it', () => {
+  localStorage.setItem(KEY, '{"schemaVersion":1,"providerId":"other","observations":[],"rejected":["слово"]}')
+  expect(loadSemanticSession()).toEqual(newSemanticState('contextno-ru'))
+  expect(localStorage.getItem('wordsolv:quarantine')).toContain('слово')
 })
 
 it('never overwrites data of a newer app version', () => {

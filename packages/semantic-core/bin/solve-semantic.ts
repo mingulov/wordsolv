@@ -1,82 +1,51 @@
-/**
- * Prints suggestions for a Contexto-family puzzle.
- * Run: npm run solve-semantic -- game.txt [--provider contextno-ru] [--top 10]
- *
- * game.txt is one "слово ранг" per line; "слово не найдено" marks a rejection.
- */
+/** Suggestions for a Contexto game that is written down in a text file. From the main folder: npm run solve-semantic -- game.txt */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { oneOf, readCommand, whole } from '../../solver-core/bin/cli'
 import { parsePaste } from '../src/gamefile'
 import { assertProbeLadderMatches, parseProbeLadder } from '../src/probe'
 import { parseProfiles } from '../src/profile'
 import { RankCache } from '../src/ranks'
+import { parseSuggestable } from '../src/suggestable'
 import { suggest } from '../src/suggest'
 import { parseVectors } from '../src/vectors'
 
+const USAGE = `solve-semantic <game-file> [--top 10] [--provider contextno-ru]
+  The file has one word and its number per line, or "слово не найдено" for a word that the game does not know.
+  A copied page of the game works too. "-" reads standard input.`
+const { values, files } = readCommand(
+  USAGE, { top: { type: 'string', default: '10' }, provider: { type: 'string', default: 'contextno-ru' } }, 1,
+)
+const limit = whole('top', values.top, 1, 1000)
 const DICT = join(import.meta.dirname, '..', 'dict', 'assets')
-const args = process.argv.slice(2)
-const file = args.find((a) => !a.startsWith('--'))
-if (!file) {
-  console.error('usage: solve-semantic <game.txt> [--provider <id>] [--top <n>]')
-  process.exit(1)
-}
-const flag = (name: string, fallback: string): string => {
-  const i = args.indexOf(`--${name}`)
-  return i >= 0 && args[i + 1] ? args[i + 1] : fallback
+const bytes = (name: string): Uint8Array => new Uint8Array(readFileSync(join(DICT, name)))
+const text = (name: string): string => readFileSync(join(DICT, name), 'utf8')
+
+function main(): void {
+  const profiles = parseProfiles(text('profiles.json'))
+  const providerId = oneOf('provider', values.provider, [...profiles.keys()])
+  const profile = profiles.get(providerId)!
+  const { state, ignored } = parsePaste(readFileSync(files[0] === '-' ? 0 : files[0], 'utf8'), providerId)
+  for (const line of ignored) console.error(`ignored line ${line}`)
+
+  const vectors = parseVectors(bytes('ru.vec.bin'))
+  const ladder = parseProbeLadder(text('ru.probes.json'))
+  assertProbeLadderMatches(ladder, vectors.hash)
+  const result = suggest({
+    state, vectors, profile, limit, ladder: ladder.probes,
+    cache: new RankCache(vectors, profile.rankUniverse), suggestable: parseSuggestable(bytes('ru.suggestable.bin')),
+  })
+
+  console.log(`words: ${state.observations.length}   best number: ${result.bestRank ?? '—'}   ${result.regime === 'explore' ? 'nothing is close yet' : 'close'}`)
+  if (state.rejected.length) console.log(`not known to the game: ${state.rejected.join(', ')}`)
+  if (result.unvectorised.length) console.log(`not in our model, so not used: ${result.unvectorised.join(', ')}`)
+  if (result.bestRank === 1) console.log('solved')
+  for (const [i, s] of result.suggestions.entries()) console.log(`${String(i + 1).padStart(2)}. ${s.word.padEnd(20)} ${s.source}`)
 }
 
-const profiles = parseProfiles(readFileSync(join(DICT, 'profiles.json'), 'utf8'))
-const providerId = flag('provider', 'contextno-ru')
-const profile = profiles.get(providerId)
-if (!profile) {
-  console.error(`unknown provider "${providerId}"; known: ${[...profiles.keys()].join(', ')}`)
-  process.exit(1)
-}
-
-let gameText: string
 try {
-  gameText = readFileSync(file, 'utf8')
+  main()
 } catch (e) {
-  const message = e instanceof Error ? e.message : String(e)
-  console.error(`could not read "${file}": ${message}`)
+  console.error(`error: ${e instanceof Error ? e.message : String(e)}`)
   process.exit(1)
 }
-
-const vectors = parseVectors(new Uint8Array(readFileSync(join(DICT, 'ru.vec.bin'))))
-const ladderAsset = parseProbeLadder(readFileSync(join(DICT, 'ru.probes.json'), 'utf8'))
-try {
-  assertProbeLadderMatches(ladderAsset, vectors.hash)
-} catch (e) {
-  const message = e instanceof Error ? e.message : String(e)
-  console.error(message)
-  process.exit(1)
-}
-const ladder = ladderAsset.probes
-
-let state
-let ignored: string[]
-try {
-  ;({ state, ignored } = parsePaste(gameText, providerId))
-} catch (e) {
-  const message = e instanceof Error ? e.message : String(e)
-  console.error(`could not parse "${file}": ${message}`)
-  process.exit(1)
-}
-for (const line of ignored) console.error(`ignored line ${line}`)
-
-const result = suggest({
-  state,
-  vectors,
-  profile,
-  ladder,
-  cache: new RankCache(vectors, profile.rankUniverse),
-  limit: Number(flag('top', '10')),
-})
-
-console.log(`regime: ${result.regime}   best rank: ${result.bestRank ?? '—'}   guesses: ${state.observations.length}`)
-if (state.rejected.length) console.log(`rejected by provider: ${state.rejected.join(', ')}`)
-if (result.unvectorised.length)
-  console.log(`not in our model (shown, but not used): ${result.unvectorised.join(', ')}`)
-if (result.suggestions.length === 0) console.log('solved — nothing to suggest')
-for (const [i, s] of result.suggestions.entries())
-  console.log(`${String(i + 1).padStart(2)}. ${s.word.padEnd(20)} ${s.source}`)

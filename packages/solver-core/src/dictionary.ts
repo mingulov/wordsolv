@@ -17,7 +17,7 @@ const ALPHABET: Record<Language, RegExp> = {
 }
 
 export function normalizeWord(language: Language, raw: string): string | null {
-  let w = raw.trim().toLowerCase()
+  let w = raw.normalize('NFC').trim().toLowerCase()
   if (language === 'ru') w = w.replaceAll('ё', 'е')
   return ALPHABET[language].test(w) ? w : null
 }

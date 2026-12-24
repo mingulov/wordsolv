@@ -32,21 +32,26 @@ import { boardCandidatesOf } from '../src/entropy'
 import { scoreGuess } from '../src/pattern'
 import { mulberry32, pickDistinct } from '../src/random'
 import { suggest } from '../src/solver'
-import { defaultOptions, newGame, solvedWordOf, type Language, type SolverOptions } from '../src/types'
+import { defaultOptions, newGame, solvedWordOf, type SolverOptions } from '../src/types'
+import { GAME_OPTIONS, gameKind, oneOf, readCommand, whole } from './cli'
 
-function arg(name: string, dflt: string): string {
-  const i = process.argv.indexOf(`--${name}`)
-  return i === -1 ? dflt : process.argv[i + 1]
-}
-
-const lang = arg('lang', 'ru') as Language
-const len = Number(arg('len', '5'))
-const boards = Number(arg('boards', '4'))
-const trials = Number(arg('trials', '25'))
-const seed = Number(arg('seed', '20260722'))
-const positions = arg('positions', 'synthetic')
-const games = Number(arg('games', '30'))
-const buckets = arg('buckets', '100,300,1000,3000,10000,30000,100000').split(',').map(Number)
+const { values } = readCommand(
+  'calibrate-endgame [--positions synthetic|real] [--lang ru] [--len 5] [--boards 4] [--seed 20260722]\n' +
+    '  synthetic: [--trials 25] [--buckets 100,300,...] [--node-time-budget 20000]   real: [--games 30] [--max-joint 1000000] [--limit 100]',
+  {
+    ...GAME_OPTIONS,
+    positions: { type: 'string', default: 'synthetic' }, seed: { type: 'string', default: '20260722' },
+    trials: { type: 'string', default: '25' }, buckets: { type: 'string', default: '100,300,1000,3000,10000,30000,100000' },
+    'node-time-budget': { type: 'string', default: '20000' },
+    games: { type: 'string', default: '30' }, 'max-joint': { type: 'string', default: '1000000' }, limit: { type: 'string', default: '100' },
+  },
+)
+const { lang, len, boards } = gameKind(values)
+const positions = oneOf('positions', values.positions, ['synthetic', 'real'])
+const seed = whole('seed', values.seed, 0)
+const trials = whole('trials', values.trials, 1)
+const buckets = values.buckets.split(',').map((b) => whole('buckets', b, 1))
+const games = whole('games', values.games, 1)
 
 const dict: Dictionary = parseDictAsset(
   readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', `${lang}-${len}.txt`), 'utf8'),
@@ -62,7 +67,7 @@ function countingOpts(base: SolverOptions, ceiling: number): { opts: SolverOptio
 
 const pct = (xs: number[], q: number): number => xs[Math.min(xs.length - 1, Math.floor(xs.length * q))]
 const NODE_CEILING = 200_000_000
-const nodeTimeBudgetMs = Number(arg('node-time-budget', '20000'))
+const nodeTimeBudgetMs = whole('node-time-budget', values['node-time-budget'], 1)
 
 function synthetic(): void {
   /** Per-board candidate lists whose joint product lands just under `cap`. */
@@ -129,7 +134,7 @@ function real(): void {
   const playOpts = defaultOptions()
   const rng = mulberry32(seed)
   const obs: Obs[] = []
-  const measureCap = Number(arg('max-joint', '1000000'))
+  const measureCap = whole('max-joint', values['max-joint'], 1)
 
   for (let g = 0; g < games; g++) {
     const answers = pickDistinct(rng, boards, dict.t1Count).map((i) => dict.words[i])
@@ -188,7 +193,7 @@ function real(): void {
   // Node distribution for the band a candidate `endgameJointLimit` would retain — this
   // is what `endgameNodeBudget` has to clear if it is to stay a backstop and not become
   // the gate that decides which positions get an endgame answer.
-  const limit = Number(arg('limit', '100'))
+  const limit = whole('limit', values.limit, 1)
   const kept = obs.filter((o) => o.joint < limit && o.done).map((o) => o.nodes).sort((a, b) => a - b)
   if (kept.length) {
     console.log(

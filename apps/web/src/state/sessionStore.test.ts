@@ -92,8 +92,8 @@ it('repairs an impossible guess limit and ignores damaged extra fields', () => {
 })
 
 it('keeps the marks for rows to check and for a word without colours', () => {
-  const s = newSession('en', 3, 1, undefined)
-  s.state.guesses = ['bat']
+  const s = newSession('en', 5, 1)
+  s.state.guesses = ['crane']
   s.state.boards[0].feedback = [0]
   Object.assign(s, { uncoloured: 1, recheck: { 0: [0] }, covered: { 0: { 0: 5 } } })
   saveSession(s)

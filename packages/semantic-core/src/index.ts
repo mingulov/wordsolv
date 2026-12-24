@@ -1,6 +1,6 @@
 export const VERSION = '0.1.0'
 export {
-  newSemanticState, normalizeWord, parseSemanticState,
+  newSemanticState, normalizeWord, parseRank, parseSemanticState, parseWord,
   type Feedback, type Observation, type PriorLambdaBreakpoint, type ProviderProfile,
   type SemanticResult, type SemanticState, type SemanticSuggestion,
 } from './types'

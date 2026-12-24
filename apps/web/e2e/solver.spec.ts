@@ -71,19 +71,19 @@ test('a saved game goes out as text and comes back', async ({ page }) => {
   await page.getByTestId('colouring-done').click()
   await page.getByTestId('game-menu').click()
   await page.getByTestId('export-open').click()
-  const text = await page.getByTestId('export-text').inputValue()
-  expect(text).toContain('lang ru')
-  await page.getByTestId('import-text').fill(text)
-  await page.getByTestId('import-submit').click()
-  await expect(page.getByTestId('export-text')).toHaveCount(0)
+  const download = page.waitForEvent('download')
+  await page.getByTestId('export-download').click()
+  const file = await download
+  expect(file.suggestedFilename()).toMatch(/^wordsolv-ru-5x4-\d{4}-\d\d-\d\d\.txt$/)
+  await page.goto('./')
+  await page.getByTestId('import-open').click()
+  await page.getByTestId('import-file').setInputFiles(await file.path())
   await expect(page.getByTestId('row-0-0')).toBeVisible()
 })
 
 test('a contradiction leads to the wrong tile', async ({ page }) => {
   await page.goto('./')
-  await page.getByTestId('start-ru-5x1').click()
-  await page.getByTestId('game-menu').click()
-  await page.getByTestId('export-open').click()
+  await page.getByTestId('import-open').click()
   await page.getByTestId('import-text').fill(
     'lang ru\nlen 5\nboards 1\n\nокеан -+-*-\nфакир -+*--\nказус ++---\nкалым ++---\nкаппа ++--+\n',
   )

@@ -47,6 +47,12 @@ import { assertProbeLadderMatches, nextProbes, parseProbeLadder } from '../src/p
 import { parseProfiles } from '../src/profile'
 import { suggest } from '../src/suggest'
 import { mulberry32 } from '../src/random'
+import { oneOf, readCommand } from '../../solver-core/bin/cli'
+
+const ALL_SECTIONS = ['lambda', 'threshold', 'ladder', 'closed-loop'] as const
+type Section = (typeof ALL_SECTIONS)[number]
+const { values: options } = readCommand(`evaluate [--section ${ALL_SECTIONS.join('|')}]...`, { section: { type: 'string', multiple: true } })
+const sections = new Set<Section>(options.section?.map((s) => oneOf('section', s, ALL_SECTIONS)) ?? ALL_SECTIONS)
 
 const ROOT = join(import.meta.dirname, '..', '..', '..')
 const HERE = join(import.meta.dirname, '..')
@@ -64,15 +70,6 @@ const heldOut = secrets.slice(half)
 
 // Shared across every section — see the file header comment.
 const cache = new RankCache(vs, RANK_UNIVERSE)
-
-const args = process.argv.slice(2)
-const requestedSections = args.flatMap((a, i) => (a === '--section' ? [args[i + 1]] : []))
-const ALL_SECTIONS = ['lambda', 'threshold', 'ladder', 'closed-loop'] as const
-type Section = (typeof ALL_SECTIONS)[number]
-const isSection = (s: string): s is Section => (ALL_SECTIONS as readonly string[]).includes(s)
-const sections = new Set<Section>(
-  requestedSections.length > 0 ? requestedSections.filter(isSection) : ALL_SECTIONS,
-)
 
 console.log(`secrets: ${secrets.length} (tune ${tune.length}, held-out ${heldOut.length})`)
 console.log(`tune split:     ${tune.join(', ')}`)

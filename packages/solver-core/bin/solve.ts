@@ -1,10 +1,5 @@
-/**
- * File-based solver assistant.
- *   npm run solve -- game.txt                  solve once and print
- *   npm run solve -- game.txt --init ru-5x4    write a fresh template
- *   npm run solve -- game.txt --watch          re-solve on every save
- */
-import { existsSync, readFileSync, watchFile, writeFileSync } from 'node:fs'
+/** Advice for a game that is written down in a text file. From the main folder: npm run solve -- game.txt */
+import { existsSync, readFileSync, watchFile } from 'node:fs'
 import { join } from 'node:path'
 import { dictHashOf, parseMove0, type OpeningBook } from '../src/book'
 import { parseDictAsset, type Dictionary } from '../src/dictionary'
@@ -14,19 +9,19 @@ import { suggest } from '../src/solver'
 import { defaultOptions, type Language } from '../src/types'
 import { rateGuesses } from '../src/rate'
 import { suggestRepairs } from '../src/repair'
+import { parseKind, readCommand, replaceFile } from './cli'
 
-const NO_COLOR = 'NO_COLOR' in process.env
-const args = process.argv.slice(2)
-const watch = args.includes('--watch')
-const initAt = args.indexOf('--init')
-const initCfg = initAt === -1 ? null : args[initAt + 1]
-const file = args.find((a, i) => !a.startsWith('--') && (initAt === -1 || i !== initAt + 1))
+const USAGE = `solve <game-file> [--init <lang>-<len>x<boards>] [--watch]
+  solve game.txt                  print advice for the game in this file ("-" reads standard input)
+  solve game.txt --init ru-5x4    write a new, empty game file (or --init en-5x1, ...)
+  solve game.txt --watch          print the advice again after every save`
 
-if (!file) {
-  console.error('usage: solve <game-file> [--init <lang>-<len>x<boards>] [--watch]')
-  process.exit(1)
-}
+const { values, files } = readCommand(USAGE, { init: { type: 'string' }, watch: { type: 'boolean' } }, 1)
+const watch = values.watch ?? false
+const [file] = files
 
+// Colours only for a person at a terminal: files and pipes get the signs of the game file.
+const NO_COLOR = 'NO_COLOR' in process.env || !process.stdout.isTTY
 const C = {
   green: (s: string) => (NO_COLOR ? s : `\x1b[42;30m${s}\x1b[0m`),
   yellow: (s: string) => (NO_COLOR ? s : `\x1b[43;30m${s}\x1b[0m`),
@@ -35,38 +30,16 @@ const C = {
 }
 const SYM = ['-', '*', '+'] // gray, yellow, green — the file format's own symbols
 
-if (initCfg !== null) {
-  if (initCfg === undefined) {
-    console.error('--init: missing config (expected like ru-5x4)')
+if (values.init !== undefined) {
+  const { lang, len, boards } = parseKind('init', values.init)
+  try {
+    if (existsSync(file) && hasGuessLines(readFileSync(file, 'utf8'))) throw new Error(`${file} already contains guesses`)
+    replaceFile(file, gameFileTemplate(lang, len, boards))
+  } catch (e) {
+    console.error(`error: --init did not write anything: ${e instanceof Error ? e.message : String(e)}`)
     process.exit(1)
   }
-  const m = /^(en|ru)-(\d)x(\d{1,2})$/.exec(initCfg)
-  if (!m) {
-    console.error(`--init: bad config "${initCfg}" (expected like ru-5x4)`)
-    process.exit(1)
-  }
-  const lang = m[1] as Language
-  const len = Number(m[2])
-  const boards = Number(m[3])
-  if (len < 4 || len > 8 || boards < 1 || boards > 16) {
-    console.error('--init: len must be 4..8 and boards 1..16')
-    process.exit(1)
-  }
-  if (existsSync(file)) {
-    let hasGuesses: boolean
-    try {
-      hasGuesses = hasGuessLines(readFileSync(file, 'utf8'))
-    } catch {
-      console.error(`--init: ${file} unreadable — refusing to overwrite`)
-      process.exit(1)
-    }
-    if (hasGuesses) {
-      console.error(`--init: ${file} already contains guesses — refusing to overwrite`)
-      process.exit(1)
-    }
-  }
-  writeFileSync(file, gameFileTemplate(lang, len, boards))
-  console.log(`wrote template to ${file}`)
+  console.log(`wrote a new game file: ${file}`)
   if (!watch) process.exit(0)
 }
 
@@ -113,8 +86,9 @@ function renderCell(word: string, pattern: number): string {
   return NO_COLOR ? `${word}(${syms})` : colored
 }
 
-function run(): void {
-  const { state, guessLines, warnings } = parseGameFile(readFileSync(file!, 'utf8'))
+/** False if the file contradicts itself. */
+function run(): boolean {
+  const { state, guessLines, warnings } = parseGameFile(readFileSync(file === '-' ? 0 : file, 'utf8'))
   const dict = loadDict(state.language, state.wordLength)
   const key = `${state.language}-${state.wordLength}`
   const opts = defaultOptions()
@@ -170,7 +144,7 @@ function run(): void {
   const unsolved = result.boards.filter((b) => b.solvedWord === null).length
   if (unsolved === 0) {
     console.log(C.bold(`\nsolved all ${state.boardCount} board(s) in ${state.guesses.length} guesses 🎉`))
-    return
+    return true
   }
   if (left <= 0) {
     console.log(C.bold(`\ngame over — out of guesses with ${unsolved} unsolved board(s)`))
@@ -180,8 +154,9 @@ function run(): void {
       const more = b.candidates.length > shown.length ? ` … and ${b.candidates.length - shown.length} more` : ''
       console.log(`board ${i + 1}: ${shown.join(', ')}${more}`)
     })
-    return
+    return true
   }
+  if (contradictions.length === unsolved) return false // advice needs at least one board that makes sense
   if (left === 1) console.log(C.bold('⚠ LAST GUESS — prefer a word that can win a board'))
   console.log(`\n${C.bold('best next guesses')}:`)
   result.suggestions.forEach((s, i) => {
@@ -191,18 +166,19 @@ function run(): void {
     const scoreTxt = s.source === 'opener' ? s.source : `${s.score.toFixed(2)} (${s.source})`
     console.log(`  ${String(i + 1).padStart(2)}. ${s.word}  ${scoreTxt}${badge}`)
   })
+  return contradictions.length === 0
 }
 
 function runSafe(): void {
+  let ok = false
   try {
-    run()
+    ok = run()
   } catch (e) {
     const err = e as NodeJS.ErrnoException
-    let msg = err instanceof Error ? err.message : String(e)
-    if (err.code === 'ENOENT') msg += ' — create it first, e.g.: npm run solve -- <file> --init ru-5x4'
-    console.error(`error: ${msg}`)
-    if (!watch) process.exitCode = 1
+    const hint = err.code === 'ENOENT' ? '\ncreate it first, for example: npm run solve -- <file> --init ru-5x4' : ''
+    console.error(`error: ${err instanceof Error ? err.message : String(e)}${hint}`)
   }
+  if (!watch) process.exitCode = ok ? 0 : 1
 }
 
 if (watch) {

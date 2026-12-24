@@ -1,15 +1,18 @@
-// Measures the reader on made-up games. Usage, from this folder:
-//   npx tsx tools/check.ts [games=60] [seed=1] [folder with @fontsource packages] [folder for the pictures that were read wrongly]
+// Measures the reader on made-up games.
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 import { mulberry32, patternToString } from '@wordsolv/solver-core'
+import { readCommand, whole } from '../../solver-core/bin/cli'
 import { readScreenshot } from '../src'
 import { lexiconsFor } from '../test/lexicons'
 import { picture } from './pictures'
 
-const [games = '60', seed = '1', fonts, save] = process.argv.slice(2)
-const rnd = mulberry32(Number(seed)), started = Date.now()
-const todo = Array.from({ length: Number(games) }, (_, i) => picture(i, rnd, fonts || undefined))
+const { values } = readCommand('check [--games 60] [--seed 1] [--fonts <folder with @fontsource packages>] [--save <folder for the pictures that were read wrongly>]', {
+  games: { type: 'string', default: '60' }, seed: { type: 'string', default: '1' }, fonts: { type: 'string' }, save: { type: 'string' },
+})
+const { fonts, save } = values, games = whole('games', values.games, 1)
+const rnd = mulberry32(whole('seed', values.seed, 0)), started = Date.now()
+const todo = Array.from({ length: games }, (_, i) => picture(i, rnd, fonts))
 const browser = await chromium.launch()
 const times: number[] = [], wrong: string[] = [], unsure: string[] = []
 let done = 0

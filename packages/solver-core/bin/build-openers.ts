@@ -1,5 +1,5 @@
 /** CLI: npx tsx bin/build-openers.ts --config all --games 200 */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseDictAsset } from '../src/dictionary'
 import { entropyOf, suggestEntropy, weightsFor } from '../src/entropy'
@@ -8,27 +8,25 @@ import { scoreGuess } from '../src/pattern'
 import { djb2, mulberry32 } from '../src/random'
 import { simulateGames, type Suggester } from '../src/simulate'
 import { suggest } from '../src/solver'
-import { defaultOptions, newGame, type Language } from '../src/types'
+import { defaultOptions, newGame } from '../src/types'
+import { parseKind, readCommand, replaceFile, whole } from './cli'
 
-function arg(name: string, dflt: string): string {
-  const i = process.argv.indexOf(`--${name}`)
-  return i === -1 ? dflt : process.argv[i + 1]
-}
+const { values } = readCommand(
+  'build-openers [--config all | ru-5x4 | ...] [--games 200]',
+  { config: { type: 'string', default: 'all' }, games: { type: 'string', default: '200' } },
+)
+const games = whole('games', values.games, 1)
+const configs = (values.config === 'all' ? ['ru-5x4', 'ru-5x1', 'en-5x4', 'en-5x1'] : [values.config]).map((config) => ({ config, ...parseKind('config', config) }))
 
-const games = Number(arg('games', '200'))
-const configArg = arg('config', 'all')
-const configs = configArg === 'all' ? ['ru-5x4', 'ru-5x1', 'en-5x4', 'en-5x1'] : [configArg]
+/** The average of 200 games differs by about this much between two sets of games. */
+const CHANCE = 0.05
 
 const openersPath = join(import.meta.dirname, '..', 'src', 'openers.json')
 const openers = JSON.parse(readFileSync(openersPath, 'utf8')) as Record<string, string[]>
 
-for (const config of configs) {
-  const m = /^(en|ru)-(\d+)x(\d+)$/.exec(config)
-  if (!m) throw new Error(`bad config: ${config}`)
-  const [, lang, lenS, boardsS] = m
-  const boards = Number(boardsS)
+for (const { config, lang, len, boards } of configs) {
   const dict = parseDictAsset(
-    readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', `${lang}-${lenS}.txt`), 'utf8'),
+    readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', `${lang}-${len}.txt`), 'utf8'),
   )
   const opts = defaultOptions()
   // disableOpeners: true so every evaluation run below (baseline, variants, incumbent) is
@@ -49,7 +47,7 @@ for (const config of configs) {
   const suggester: Suggester = (st, d) => suggest(st, d, evalOpts)
 
   // The true live first move for this config, for use as a zero-strength-change fallback.
-  const fresh = newGame(lang as Language, Number(lenS), boards)
+  const fresh = newGame(lang, len, boards)
   const liveFirst = suggestEntropy(fresh, dict, opts)[0].word
 
   // Steps 1-2: fresh-entropy ranking over T1 answers; o1 = top 4, probe pool = top 500.
@@ -103,23 +101,16 @@ for (const config of configs) {
   // multi-word committed openers, not the choice of what to force at turn 0.
   const baseline = evalSeq([liveFirst], `baseline: ${liveFirst}`)
   const results = variants.map((seq) => evalSeq(seq))
-  // Also force-evaluate the incumbent committed sequence (if present and not already covered by
-  // the baseline or this run's voted variants), so regeneration can never discard a proven winner
-  // just because this run's fresh voting didn't happen to rediscover it.
-  const incumbent = openers[config]
-  const covered = (seq: string[]) =>
-    JSON.stringify(seq) === JSON.stringify([liveFirst]) ||
-    results.some((r) => JSON.stringify(r.seq) === JSON.stringify(seq))
-  if (incumbent?.length && !covered(incumbent)) {
-    results.push(evalSeq(incumbent, `incumbent: ${incumbent.join(' ')}`))
-  }
-  results.sort((a, b) => b.winRate - a.winRate || a.avg - b.avg)
-  const best = results[0]
-  const improved = best && (best.winRate > baseline.winRate ||
-    (best.winRate === baseline.winRate && best.avg < baseline.avg))
-  // Always write an entry: worst case, cache the true live first move (zero strength change).
-  openers[config] = improved ? best.seq : [liveFirst]
-  console.log(`${config}: selected [${openers[config].join(' ')}]${improved ? '' : ' (fallback: cached first move)'}`)
+  // The word that is in use now. It stays unless another one is clearly better: with the same strength, a first word that
+  // changes with every new dictionary would only confuse people.
+  const same = (a: string[], b: string[]): boolean => a.join(' ') === b.join(' ')
+  const inUse = openers[config] ?? [liveFirst]
+  const current = [baseline, ...results].find((r) => same(r.seq, inUse)) ?? evalSeq(inUse, `in use: ${inUse.join(' ')}`)
+  const best = [...results, baseline].sort((a, b) => b.winRate - a.winRate || a.avg - b.avg)[0]
+  const better = best.winRate > current.winRate || (best.winRate === current.winRate && best.avg < current.avg - CHANCE)
+  openers[config] = better ? best.seq : current.seq
+  console.log(`${config}: selected [${openers[config].join(' ')}]${better ? '' : ' (no change)'}`)
+  // Read again: another process may have written its own config in the meantime.
+  const saved = JSON.parse(readFileSync(openersPath, 'utf8')) as Record<string, string[]>
+  replaceFile(openersPath, JSON.stringify({ ...saved, [config]: openers[config] }, null, 2) + '\n')
 }
-
-writeFileSync(openersPath, JSON.stringify(openers, null, 2) + '\n')

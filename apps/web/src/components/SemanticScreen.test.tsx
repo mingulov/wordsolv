@@ -43,6 +43,22 @@ describe('SemanticScreen', () => {
     expect(screen.queryByText('снег')).toBeNull()
   })
 
+  it.each(['два слова', '123', ''])('explains that %j is not a word', (word) => {
+    view()
+    fireEvent.change(screen.getByLabelText(/слово/i), { target: { value: word } })
+    fireEvent.click(screen.getByTestId('semantic-notfound'))
+    expect(screen.getByRole('alert').textContent).toContain('одно слово')
+    expect(localStorage.getItem('wordsolv.semantic.v1') ?? '').not.toContain('123')
+  })
+
+  it('explains in the language of the user that a pasted file is damaged', () => {
+    view()
+    fireEvent.click(screen.getByTestId('semantic-paste-open'))
+    fireEvent.change(screen.getByTestId('semantic-paste-text'), { target: { value: '{broken' } })
+    fireEvent.click(screen.getByTestId('semantic-paste-apply'))
+    expect(screen.getByRole('alert').textContent).toMatch(/повреждён/)
+  })
+
   it('sorts guesses best rank first', async () => {
     view()
     for (const [w, r] of [['вода', '299'], ['снег', '206']] as const) {

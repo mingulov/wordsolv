@@ -28,6 +28,16 @@ describe('parsePaste', () => {
     expect(state.observations[0].word).toBe('лед')
   })
 
+  it('reads letters that were copied as a letter and a separate accent', () => {
+    expect(parsePaste('чай 12\nёлка 30\n'.normalize('NFD'), 'contextno-ru')).toMatchObject({
+      ignored: [], state: { observations: [{ word: 'чай' }, { word: 'елка' }] },
+    })
+  })
+
+  it('refuses a game of another provider: its numbers mean something else', () => {
+    expect(() => parsePaste('{"schemaVersion":1,"providerId":"other","observations":[],"rejected":[]}', 'contextno-ru')).toThrow(/"other"/)
+  })
+
   it('ignores blanks and comments', () => {
     const { state } = parsePaste('# заметка\n\nвода 299\n', 'contextno-ru')
     expect(state.observations).toHaveLength(1)

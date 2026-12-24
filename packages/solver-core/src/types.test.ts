@@ -48,3 +48,19 @@ describe('game state', () => {
     expect(defaultOptions()).toMatchObject({ endgameJointLimit: 100, endgameNodeBudget: 1_200_000 })
   })
 })
+
+describe('parseGameState refuses impossible values', () => {
+  const good = { ...newGame('en', 5, 1), guesses: ['crane'], boards: [{ feedback: [0] }] }
+  it('accepts the game that the cases below break', () => {
+    expect(parseGameState(JSON.stringify(good))).toEqual(good)
+  })
+  it.each([
+    ['word length', { wordLength: 0, guesses: [''] }], ['number of boards', { boardCount: 17, boards: Array(17).fill({ feedback: [0] }) }],
+    ['attempts', { maxGuesses: 'many' }], ['language', { language: 'de' }],
+    ['word of another length', { guesses: ['cat'] }], ['word of another alphabet', { guesses: ['терка'] }], ['word that is no text', { guesses: [5] }],
+    ['negative colours', { boards: [{ feedback: [-1] }] }], ['half colours', { boards: [{ feedback: [1.5] }] }], ['colours beyond all green', { boards: [{ feedback: [243] }] }],
+    ['board without rows', { boards: [{}] }], ['board that is missing', { boards: [null] }],
+  ])('%s', (_, change) => {
+    expect(() => parseGameState(JSON.stringify({ ...good, ...change }))).toThrow(/GameState/)
+  })
+})

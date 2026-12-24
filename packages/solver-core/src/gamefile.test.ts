@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { makeDictionary } from './dictionary'
-import { findContradictions, gameFileTemplate, parseGameFile, serializeGameFile, unknownWords } from './gamefile'
+import { findContradictions, GameFileError, gameFileTemplate, parseGameFile, serializeGameFile, unknownWords } from './gamefile'
 import { scoreGuess, stringToPattern } from './pattern'
 
 const HEADER = 'lang en\nlen 5\nboards 2\n'
@@ -103,6 +103,48 @@ describe('parseGameFile: solved boards and "."', () => {
     const symbols = [...Array(5)].map((_, i) => '-*+'[Math.floor(truth / 3 ** i) % 3]).join('')
     const r = parseGameFile(SOLVE_B1 + `slate ${symbols} -----\n`)
     expect(r.warnings).toEqual([])
+  })
+})
+
+describe('parseGameFile: what phones and other programs make of a file', () => {
+  const colours = (row: string): number => parseGameFile(`lang en\nlen 5\nboards 1\ncrane ${row}\n`).state.boards[0].feedback[0]
+  it.each([
+    ['emoji squares', '⬜🟨⬛🟩⬜'], ['squares with invisible marks', '⬜️🟨⬛️🟩⬜️'], ['colour-blind squares', '⬜🟦⬛🟧⬜'],
+    ['minus signs', '−*−+−'], ['en dashes', '–*–+–'], ['single em dashes', '—*—+—'],
+  ])('reads %s', (_, row) => {
+    expect(colours(row)).toBe(stringToPattern('XYXGX'))
+  })
+  it('reads two hyphens that became one em dash', () => {
+    expect(colours('—*+-')).toBe(stringToPattern('XXYGX'))
+  })
+  it('counts whole characters when it reports a wrong size', () => {
+    expect(() => colours('⬜🟨⬜🟩')).toThrow(/4 symbols, expected 5/)
+  })
+  it('accepts capital letters in headers', () => {
+    expect(parseGameFile('Lang RU\nLEN 5\nBoards 4\n').state).toMatchObject({ language: 'ru', wordLength: 5, boardCount: 4 })
+  })
+  it('accepts format 1 and refuses a newer format', () => {
+    expect(parseGameFile('format 1\nlang en\nlen 6\nboards 1\nformat ------\n').state.guesses).toEqual(['format'])
+    expect(() => parseGameFile('format 2\nlang en\n')).toThrow(/line 1: .*newer version/)
+  })
+  it('says so when the text is not UTF-8', () => {
+    const windows1251 = new TextDecoder().decode(new Uint8Array([0xf2, 0xe5, 0xf0, 0xea, 0xe0]))
+    expect(() => parseGameFile(`lang ru\nlen 5\nboards 1\n${windows1251} -----\n`)).toThrow(/UTF-8/)
+  })
+  it('gives a code and values with every error, so that the app can translate it', () => {
+    const problem = (text: string): unknown => {
+      try {
+        parseGameFile(text)
+      } catch (e) {
+        if (e instanceof GameFileError) return { code: e.code, line: e.line, ...e.values }
+      }
+      return null
+    }
+    expect(problem('hello world')).toEqual({ code: 'headers', line: 1 })
+    expect(problem('')).toEqual({ code: 'headers', line: null })
+    expect(problem(HEADER + 'cat ----- -----')).toEqual({ code: 'letters', line: 4, word: 'cat', n: 3, m: 5 })
+    expect(problem(HEADER + 'crane ----- ---?-')).toEqual({ code: 'symbol', line: 4, board: 2, symbol: '?' })
+    expect(problem(HEADER + 'crane ----- -----\nlang en')).toEqual({ code: 'late', line: 5, name: 'lang' })
   })
 })
 

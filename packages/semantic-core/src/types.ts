@@ -85,7 +85,21 @@ export interface SemanticResult {
 }
 
 export function normalizeWord(word: string): string {
-  return word.trim().toLowerCase().replace(/ё/g, 'е')
+  return word.normalize('NFC').trim().toLowerCase().replace(/ё/g, 'е')
+}
+
+/** One word as the game accepts it, normalized; null for anything else. */
+export function parseWord(text: string): string | null {
+  const word = normalizeWord(text)
+  return /^\p{L}+(-\p{L}+)*$/u.test(word) ? word : null
+}
+
+/** A place in the game's list, also with spaces between thousands; null if the text is no such number. */
+export function parseRank(text: string): number | null {
+  const digits = text.trim()
+  if (!/^(\d+|\d{1,3}(\s\d{3})+)$/.test(digits)) return null
+  const rank = Number(digits.replace(/\s/g, ''))
+  return rank >= 1 && Number.isSafeInteger(rank) ? rank : null
 }
 
 export function newSemanticState(providerId: string): SemanticState {

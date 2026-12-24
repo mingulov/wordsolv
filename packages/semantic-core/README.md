@@ -43,7 +43,7 @@ stale data.
 
 ```bash
 cd packages/semantic-core/dict
-./download.sh              # fetches araneum_upos_skipgram_300_2_2018.vec.gz (~192 MB, build-time only, never shipped)
+./download.sh              # araneum_upos_skipgram_300_2_2018.vec.gz (192 MB, only for this step); stops if the file has changed
 cd ../../..
 npm run semantic:vectors   # -> dict/assets/ru.vec.bin (~27.5 MB, 86,858 words x 300 dims, int8 quantised)
 npm run semantic:probes    # -> dict/assets/ru.probes.json (cold-start probe ladder, greedy max-coverage)
@@ -64,21 +64,14 @@ split in a later task than the one that originally wrote the design spec
 (which discusses 0.25). Always read it from `profiles.json` at runtime —
 never hardcode either value.
 
-## The CLI
+## Advice in a terminal
 
 ```bash
-npm run solve-semantic -- game.txt [--provider contextno-ru] [--top 10]
+npm run solve-semantic -- game.txt [--top 10]      # "-" reads standard input
 ```
 
-Loads `dict/assets/{profiles.json,ru.vec.bin,ru.probes.json}`, parses the game
-file, and prints the regime, best rank seen, and ranked suggestions. Loading
-the 27.5 MB vector asset and scoring all ~86,858 candidates takes well under a
-second on a modern laptop but is real, measurable work — don't expect an
-instant reply on constrained hardware.
-
-`--provider` must name an id present in `profiles.json` (currently only
-`contextno-ru`); an unknown id fails immediately with the list of known ones
-rather than silently falling back to a default.
+Prints the best number so far and the next words to try, chosen exactly like in the app. Lines that make no sense are
+listed on standard error.
 
 ### Game-file format
 
@@ -100,7 +93,7 @@ Blank lines and everything after a `#` are ignored. A file that starts with `{` 
 A **whole page copied on a phone** works too. There the word and its number are on two lines, between all the other text of
 the page. Labels (`Попыток:`) are skipped together with the value below them, spaces in numbers (`1 234`) are fine, and
 the same word with the same number twice is no problem. Whatever makes no sense is left out and listed in `ignored`
-("12: Основные правила"); only broken JSON is an error.
+("12: Основные правила"); only broken JSON, or JSON of another provider, is an error.
 
 Words the provider rejects and words your own guesses used are both excluded
 from future suggestions. A word you enter that the provider *scored* but that

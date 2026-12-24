@@ -1,11 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { newSemanticState, normalizeWord, parseSemanticState } from './types'
+import { newSemanticState, normalizeWord, parseRank, parseSemanticState, parseWord } from './types'
 
 describe('normalizeWord', () => {
   it('trims, lowercases and folds ё to е', () => {
     expect(normalizeWord('  ЛЁД ')).toBe('лед')
     expect(normalizeWord('Ёжик')).toBe('ежик')
   })
+})
+
+describe('parseWord and parseRank', () => {
+  it.each([[' Ёлка ', 'елка'], ['кто-то', 'кто-то'], ['чай'.normalize('NFD'), 'чай'], ['еж'.replace('е', 'е\u0308'), 'еж']])('%j is a word', (text, word) => {
+    expect(parseWord(text)).toBe(word)
+  })
+  it.each(['', '  ', 'два слова', '123', 'снег1', '-снег', 'снег!'])('%j is not a word', (text) => expect(parseWord(text)).toBeNull())
+  it.each([['206', 206], [' 1 ', 1], ['12 345', 12345]])('%j is a number', (text, rank) => expect(parseRank(text)).toBe(rank))
+  it.each(['', '0', '-5', '2e3', '0x10', '3.5', '1 23', '99999999999999999999'])('%j is not a number', (text) => expect(parseRank(text)).toBeNull())
 })
 
 describe('parseSemanticState', () => {

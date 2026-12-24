@@ -5,7 +5,7 @@ export {
   type Dictionary,
 } from './dictionary'
 export {
-  defaultMaxGuesses, defaultOptions, newGame, parseGameState, serializeGameState, solvedWordOf,
+  defaultMaxGuesses, defaultOptions, MAX_BOARDS, newGame, parseGameState, serializeGameState, solvedWordOf, WORD_LENGTHS,
   type BoardState, type BoardSummary, type GameState, type Language, type SolveResult,
   type SolverOptions, type Suggestion,
 } from './types'
@@ -24,5 +24,6 @@ export { djb2 } from './random'
 export { playGame, simulateGames, type SimResult, type Suggester } from './simulate'
 export { openerKey, suggest } from './solver'
 export {
-  findContradictions, gameFileTemplate, hasGuessLines, parseGameFile, serializeGameFile, unknownWords, type ParsedGameFile,
+  findContradictions, GameFileError, gameFileTemplate, hasGuessLines, parseGameFile, serializeGameFile, unknownWords,
+  type GameFileProblem, type ParsedGameFile,
 } from './gamefile'

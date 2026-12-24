@@ -3,6 +3,10 @@ import { answerWeight, boardView, makeDictionary, normalizeWord, parseDictAsset,
 import { scoreGuess } from './pattern'
 
 describe('normalizeWord', () => {
+  it('accepts letters that were copied as a letter and a separate accent', () => {
+    expect(normalizeWord('ru', 'чайка'.normalize('NFD'))).toBe('чайка')
+    expect(normalizeWord('ru', 'тёрка'.normalize('NFD'))).toBe('терка')
+  })
   it('lowercases and validates alphabet', () => {
     expect(normalizeWord('en', 'CRANE')).toBe('crane')
     expect(normalizeWord('en', "it's")).toBeNull()

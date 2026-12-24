@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
-import { deleteOwnData } from '../state/ownData'
+import { deleteOwnData, downloadOwnData } from '../state/ownData'
 import type { Settings } from '../state/types'
 import { Sheet } from './Sheet'
 
@@ -42,6 +42,7 @@ export function SettingsDialog({ onClose }: { onClose: () => void }): JSX.Elemen
         <li><span className="tile t1">Б</span> {t('tile.yellow')}</li>
         <li><span className="tile t0">В</span> {t('tile.gray')}</li>
       </ul>
+      <div className="actions"><button className="btn" onClick={downloadOwnData}>{t('settings.download')}</button></div>
       <div className="actions"><button className="btn danger" onClick={wipe}>{t('settings.wipe')}</button></div>
     </Sheet>
   )

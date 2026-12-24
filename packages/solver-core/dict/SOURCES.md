@@ -1,8 +1,8 @@
 # Dictionary sources
 
-Raw word lists vendored under `dict/raw/` on 2026-07-18 by `dict/download.sh`.
-Compiled into `dict/assets/<lang>-<len>.txt` by `dict/build.ts`. Our own lists are at the end of this page. Checksums of
-the raw files as downloaded are recorded in `dict/raw/checksums.txt`.
+The word lists in `dict/raw/` were downloaded by `dict/download.sh` (first on 2026-07-18), which compares them with
+`dict/raw/checksums.txt`. `dict/build.ts` makes `dict/assets/<lang>-<len>.txt` out of them. Our own lists are at the end of
+this page.
 
 ## 1. ENABLE1 (English word list)
 
@@ -28,14 +28,7 @@ the raw files as downloaded are recorded in `dict/raw/checksums.txt`.
   used to split English words into T1 (top `T1_CAP` by frequency) vs T2
   (everything else, alphabetical) per length.
 
-## 3. FrequencyWords — Russian (ru_50k)
-
-- URL: `https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/ru/ru_50k.txt`
-- Download date: 2026-07-18
-- License: CC-BY-SA-4.0 (content license of hermitdave/FrequencyWords).
-- What we derive: frequency ranking for Russian words (previously used, now superseded by ru_full).
-
-## 3a. FrequencyWords — Russian (ru_full)
+## 3. FrequencyWords — Russian (ru_full)
 
 - URL: `https://raw.githubusercontent.com/hermitdave/FrequencyWords/master/content/2018/ru/ru_full.txt`
 - Download date: 2026-07-19
@@ -43,6 +36,8 @@ the raw files as downloaded are recorded in `dict/raw/checksums.txt`.
 - What we derive: frequency ranking for Russian words, used for RU T1 ordering.
   The top-50k file lacks thousands of valid nouns (e.g. «качка», «кадка»),
   which mis-tiered them. The full list ensures every ranked noun gets answer priority.
+- What we keep: only the lines of words that we use, as `raw/ru_nouns_freq.txt` (0.6 of 29 MB). SHA-256 of the full
+  file: `32dfd94138aea2667ec455dcc8512029e39bd4b8ea70b09410d569b69d511a30`.
 
 ## 4. Harrix Russian-Nouns
 
@@ -78,4 +73,4 @@ the raw files as downloaded are recorded in `dict/raw/checksums.txt`.
 
 ## Attribution
 
-Five sources contribute to the bundled dictionaries, under three distinct licenses: ENABLE1 is public domain; Harrix/Russian-Nouns is MIT (Copyright © 2018-present Sergienko Anton); the three hermitdave/FrequencyWords lists (en_50k, ru_50k, ru_full) are CC-BY-SA-4.0, which requires attribution and ShareAlike. This file records the licensing and attribution details required by each source.
+Four sources contribute to the bundled dictionaries, under three distinct licenses: ENABLE1 is public domain; Harrix/Russian-Nouns is MIT (Copyright © 2018-present Sergienko Anton); the two hermitdave/FrequencyWords lists (en_50k, ru_full) are CC-BY-SA-4.0, which requires attribution and ShareAlike. This file records the licensing and attribution details required by each source.

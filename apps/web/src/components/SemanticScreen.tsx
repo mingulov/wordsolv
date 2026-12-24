@@ -1,7 +1,7 @@
 import type { CSSProperties, JSX } from 'react'
 import { useRef, useState } from 'react'
 import {
-  newSemanticState, normalizeWord, parsePaste, serializeState,
+  newSemanticState, parsePaste, parseRank, parseWord, serializeState,
   type Observation, type SemanticState,
 } from '@wordsolv/semantic-core'
 import { useI18n } from '../i18n'
@@ -80,27 +80,16 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   }
 
   const addGuess = (): void => {
-    const w = normalizeWord(word)
-    if (w === '') return
-    const trimmedRank = rank.trim()
-    // Digits-only, so "2e3"/"0x10"/"3.5"/"-5" (all of which `Number()` would
-    // otherwise happily parse) are rejected rather than silently accepted.
-    if (!/^\d+$/.test(trimmedRank)) {
-      setFormError(t('semantic.errRank'))
-      return
-    }
-    const rankNum = Number(trimmedRank)
-    if (!Number.isInteger(rankNum) || rankNum < 1) {
-      setFormError(t('semantic.errRank'))
-      return
-    }
+    const w = parseWord(word)
+    const number = parseRank(rank)
+    if (!w || !number) return setFormError(t(w ? 'semantic.errRank' : 'semantic.errWord'))
     const rest = without(w)
-    place(w, { ...rest, observations: [...rest.observations, { word: w, feedback: { kind: 'rank', rank: rankNum } }] })
+    place(w, { ...rest, observations: [...rest.observations, { word: w, feedback: { kind: 'rank', rank: number } }] })
   }
 
   const addRejected = (): void => {
-    const w = normalizeWord(word)
-    if (w === '') return
+    const w = parseWord(word)
+    if (!w) return setFormError(t('semantic.errWord'))
     const rest = without(w)
     place(w, { ...rest, rejected: [...rest.rejected, w] })
   }
@@ -136,8 +125,8 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
       change(state, replaced ? t('semantic.pasteReplaced') : t('semantic.pasteMerged', { n: added }))
       setPasteText('')
       setDialog(null)
-    } catch (e) {
-      setPasteError(e instanceof Error ? e.message : String(e))
+    } catch {
+      setPasteError(t('import.broken'))
     }
   }
 
