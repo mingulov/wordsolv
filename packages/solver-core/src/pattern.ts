@@ -7,24 +7,26 @@ export const GREEN = 2
 
 const CHARS = 'XYG'
 
+/** Answer letters not yet matched, by char code. Scratch space: always all zero between calls. */
+const left = new Uint8Array(0x10000)
+
+/** Hot path (tens of millions of calls per opening scan), so it allocates nothing. */
 export function scoreGuess(guess: string, answer: string): Pattern {
   const n = guess.length
-  const codes = new Array<number>(n).fill(GRAY)
-  const remaining = new Map<string, number>()
   for (let i = 0; i < n; i++) {
-    if (guess[i] === answer[i]) codes[i] = GREEN
-    else remaining.set(answer[i], (remaining.get(answer[i]) ?? 0) + 1)
-  }
-  for (let i = 0; i < n; i++) {
-    if (codes[i] === GREEN) continue
-    const left = remaining.get(guess[i]) ?? 0
-    if (left > 0) {
-      codes[i] = YELLOW
-      remaining.set(guess[i], left - 1)
-    }
+    const a = answer.charCodeAt(i)
+    if (a !== guess.charCodeAt(i)) left[a]++
   }
   let p = 0
-  for (let i = n - 1; i >= 0; i--) p = p * 3 + codes[i]
+  for (let i = 0, base = 1; i < n; i++, base *= 3) {
+    const g = guess.charCodeAt(i)
+    if (g === answer.charCodeAt(i)) p += GREEN * base
+    else if (left[g] > 0) {
+      left[g]--
+      p += YELLOW * base
+    }
+  }
+  for (let i = 0; i < n; i++) left[answer.charCodeAt(i)] = 0
   return p
 }
 
