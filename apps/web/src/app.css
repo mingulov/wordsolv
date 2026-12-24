@@ -200,6 +200,22 @@ pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 12px; color: va
 .guess-text.far { --heat: var(--card2); }
 .remove { color: var(--dim); }
 
+/* A picture of a game */
+.picture { cursor: pointer; position: relative; display: grid; place-items: center; }
+.picture input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; min-height: 0; padding: 0; cursor: pointer; font-size: 0; }
+.picture:focus-within { outline: 3px solid var(--accent); outline-offset: 1px; }
+.cards > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+.picture.card { display: flex; place-items: start; }
+.picture.card .icon { width: 40px; height: 40px; margin: -2px 0 5px -3px; stroke-width: 1.6; color: var(--accent); }
+.read-words { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.read-words input { width: calc(var(--len) * 0.72em + 22px); padding: 0 6px; text-align: center; font-weight: 600; }
+.read-words .suspect { border: 2px dashed var(--danger); }
+.read-boards { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 14px; }
+.read-boards.one { grid-template-columns: minmax(0, 260px); justify-content: center; }
+.read-boards .tile { aspect-ratio: 1; font-size: min(17px, calc(60vw / var(--len) / 2)); }
+.reading { padding: 24px 0; }
+.actions.sticky { position: sticky; bottom: 0; background: var(--card); padding: 8px 0; margin-top: 4px; }
+
 /* Dialogs */
 .sheet { border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 560px; max-height: 88dvh; border-radius: 22px 22px 0 0; background: var(--card); color: var(--fg); overflow-y: auto; }
 .sheet::backdrop { background: #0008; }

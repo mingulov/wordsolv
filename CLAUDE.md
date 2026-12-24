@@ -1,6 +1,6 @@
 ## What this is
 
-A solver *assistant* for Wordle-family games (the user plays elsewhere and types guesses + colors in here). npm-workspaces monorepo: `packages/solver-core` (pure TS engine) + `apps/web` (React/Vite PWA). Primary target config is **RU 5-letter × 4 boards (Quordle)**; see `packages/solver-core/BENCHMARKS.md`.
+A solver *assistant* for Wordle-family games (the user plays elsewhere and types guesses + colors in here). npm-workspaces monorepo: `packages/solver-core` (pure TS engine), `packages/semantic-core` (Contexto), `packages/screen-reader` (reads screenshots) and `apps/web` (React/Vite PWA). Primary target config is **RU 5-letter × 4 boards (Quordle)**; see `packages/solver-core/BENCHMARKS.md`.
 
 ## Commands
 
@@ -77,6 +77,17 @@ override current scoring. `dictHash` in each asset catches dictionary changes bu
 `SOLVE_BONUS`, `URGENCY_WEIGHT`, `answerWeight` or `entropyOf`; the equivalence tests in
 `src/book.test.ts` are what catch those.
 
+### screen-reader (`packages/screen-reader`)
+
+Reads a screenshot of a Wordle-like game: pixels in, words and colours out. Pure TS, no DOM, no network, no OCR library.
+`tiles.ts` finds areas of one colour and builds the grids from them (it reads rows that were not found from their
+expected place), `letters.ts` recognises single letters with a tiny network per alphabet (`letters/*.json`, 14 KB each),
+`read.ts` adds up the evidence for a word over all boards and picks it from the dictionary, `colours.ts` decides what the
+colours mean, `combine.ts` joins several pictures, `game.ts` turns the result into a `GameState`. Whatever is not certain
+must be marked (`sure`, `coloursSure`): a wrong tile that the user is not told about is the worst outcome.
+After any change run `npx tsx tools/check.ts` with a new seed (see `tools/README.md`); the pictures in `test/pictures` are
+generated, never real screenshots.
+
 ### Web app (`apps/web`)
 
 React + Vite + vite-plugin-pwa. Three screens, chosen by the address (`App.tsx`): the list (`SetupScreen`), `#/game/<id>` (`GameScreen`) and `#/contexto` (`SemanticScreen`), with settings/i18n via context. UI strings live in `src/i18n/{en,ru}.ts` — both files must stay key-identical; `t(key, values)` fills `{name}`, `n(key, count)` picks the plural form (`one|other`, `one|few|many`).
@@ -90,6 +101,8 @@ Solving runs in a Web Worker (`src/worker/`). The protocol is request/reply keye
 `gameReducer.ts` owns the board-editing rules:
 - A new word counts as `uncoloured`. Until the user confirms its colours, no advice is requested and no other word can be entered.
 - Once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. The user's own colours for those rows stay in `covered` and return if the solve row changes; rows played after the solve never had any, so they are flagged in `recheck`.
+
+Screenshots arrive by file, paste or Android's share menu (`public/share.js` is part of the service worker), are read in `reader.worker.ts` (one worker per picture, so its memory is returned) and are always shown in `ReadSheet` before anything changes.
 
 Saved data (`state/storage.ts`, `sessionStore.ts`, `semanticSession.ts`) outlives every version of the app, so keep it readable by older and newer ones: new `Session` fields are optional, unknown or newer entries stay untouched, and the storage keys, `storageVersion 1`, `schemaVersion 1` and the cache names never change. `useAutosave` saves every change at once and takes over what another window saved instead of overwriting it.
 
