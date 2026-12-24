@@ -11,6 +11,8 @@ export function pagesBase(repository = process.env.GITHUB_REPOSITORY): string {
 
 export default defineConfig({
   base: pagesBase(),
+  // Fixed on purpose: Vite's default moves forward with every major version and would silently drop older phones.
+  build: { target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] },
   plugins: [
     react(),
     VitePWA({
