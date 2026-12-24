@@ -15,11 +15,17 @@ const isNewer = (raw: string): boolean => {
   }
 }
 
+function parseStored(raw: string): SemanticState {
+  const state = parseSemanticState(JSON.parse(raw))
+  if (state.providerId !== PROVIDER_ID) throw new Error(`unknown provider "${state.providerId}"`)
+  return state
+}
+
 export function loadSemanticSession(): SemanticState {
   base = read(KEY)
   if (!base || isNewer(base)) return newSemanticState(PROVIDER_ID)
   try {
-    return parseSemanticState(JSON.parse(base))
+    return parseStored(base)
   } catch {
     setAside(KEY, base)
     base = null
@@ -40,6 +46,17 @@ export function saveSemanticSession(state: SemanticState): SaveResult<SemanticSt
   if (theirs) return theirs
   base = JSON.stringify(state)
   return write(KEY, base)
+}
+
+/** Put back a downloaded game, unless there is one in progress. */
+export function restoreSemanticSession(raw: string): void {
+  const current = loadSemanticSession()
+  if (current.observations.length + current.rejected.length > 0) return
+  try {
+    saveSemanticSession(parseStored(raw))
+  } catch {
+    /* damaged: nothing to put back */
+  }
 }
 
 export interface Merged {

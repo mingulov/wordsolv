@@ -8,8 +8,8 @@ were never used for training, and prints every mistake:
 
 ```bash
 cd packages/screen-reader
-npx tsx tools/check.ts 60 1                 # with the fonts of this computer
-npx tsx tools/check.ts 60 2 <fonts> <out>   # with downloaded fonts; keeps the pictures that were read wrongly
+npx tsx tools/check.ts --seed 1                                # with the fonts of this computer
+npx tsx tools/check.ts --seed 2 --fonts <fonts> --save <out>   # with downloaded fonts; keeps the pictures that were read wrongly
 ```
 
 Always look at a seed that you did not use while changing the code. Last result: 52 of 52 (seeds 18 and 19, 26 games each).
@@ -19,5 +19,5 @@ Train again (only needed for a new alphabet; the fonts are packages of `@fontsou
 ```bash
 npm install --prefix <somewhere> @fontsource/{arimo,comfortaa,commissioner,exo-2,fira-sans,geologica,golos-text,ibm-plex-sans,inter,jost,manrope,montserrat,mulish,noto-sans,nunito,onest,open-sans,oswald,play,pt-sans,pt-serif,raleway,roboto,roboto-condensed,roboto-mono,roboto-slab,rubik,russo-one,source-sans-3,wix-madefor-text}
 npx tsx tools/draw-letters.mjs <somewhere>/node_modules/@fontsource <drawn>
-npx tsx tools/train.ts <drawn> ru
+npx tsx tools/train.ts <drawn> --lang ru
 ```

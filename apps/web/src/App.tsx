@@ -106,7 +106,7 @@ export function App(): JSX.Element {
         {hash === '#/contexto' ? (
           <SemanticScreen onExit={exit} />
         ) : session ? (
-          <GameScreen key={session.id} session={session} onExit={exit} onImported={(s) => open(s, true)} onAgain={again} />
+          <GameScreen key={session.id} session={session} onExit={exit} onOpen={(s) => open(s, true)} onAgain={again} />
         ) : (
           <SetupScreen shared={shared} onOpen={(s) => { setShared(null); open(s) }} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
         )}

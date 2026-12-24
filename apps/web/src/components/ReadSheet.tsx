@@ -7,7 +7,7 @@ import { gameName } from '../state/gameName'
 import { readPicture } from '../state/pictures'
 import { newSession } from '../state/sessionStore'
 import type { Session } from '../state/types'
-import { PictureButton } from './PictureButton'
+import { FileButton } from './FileButton'
 import { Sheet } from './Sheet'
 import { colourAt, colourName } from './Tiles'
 
@@ -136,13 +136,13 @@ export function ReadSheet({ pictures, games, onUpdate, onNew, onClose }: Props):
           {!read.coloursSure && <p className="banner warn" data-testid="read-colours">{t('read.colours')}</p>}
           <div className="actions">
             <button className="btn small" data-testid="read-swap" onClick={swapColours}>{t('read.swap')}</button>
-            <PictureButton className="btn small" testId="read-add" onPictures={(p) => void add(p)}>{t('read.add')}</PictureButton>
+            <FileButton className="btn small" testId="read-add" onFiles={(p) => void add(p)}>{t('read.add')}</FileButton>
           </div>
         </div>
       )}
       {reading ? <p className="waiting reading" role="status">{t('read.reading')}</p> : use()}
       {!read && !reading && (
-        <div className="actions"><PictureButton className="btn primary" testId="read-again" onPictures={(p) => void add(p)}>{t('read.other')}</PictureButton></div>
+        <div className="actions"><FileButton className="btn primary" testId="read-again" onFiles={(p) => void add(p)}>{t('read.other')}</FileButton></div>
       )}
       <p className="dim">{t('read.private')}</p>
     </Sheet>

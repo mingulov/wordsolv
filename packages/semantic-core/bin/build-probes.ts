@@ -35,8 +35,9 @@
  * Farthest-point sampling was tried and is WORSE than random (spec §6.3): it
  * selects outliers far from every plausible secret. Do not "simplify" to it.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readCommand, replaceFile } from '../../solver-core/bin/cli'
 import { normalizeWord } from '../src/types'
 import { parseVectors } from '../src/vectors'
 
@@ -56,6 +57,7 @@ const ABSTRACT =
   /(ость|ение|ание|изм|ция|ство|тие|ика|ура|ота|изна|щина|ирование|ация|гия|фия|метрия|номия|отка|овка|евка)$/
 
 function main(): void {
+  readCommand('build-probes', {})
   const t0 = performance.now()
   const vs = parseVectors(new Uint8Array(readFileSync(join(HERE, 'assets', 'ru.vec.bin'))))
   const common = new Set(
@@ -176,7 +178,7 @@ function main(): void {
   // different ru.vec.bin) can be detected and rejected loudly by consumers, instead
   // of loading silently — see `assertProbeLadderMatches` in `src/probe.ts`.
   const asset = { dictHash: vs.hash, probes: ladder }
-  writeFileSync(join(HERE, 'assets', 'ru.probes.json'), JSON.stringify(asset, null, 2))
+  replaceFile(join(HERE, 'assets', 'ru.probes.json'), JSON.stringify(asset, null, 2))
   console.log(
     `ru.probes.json: ${ladder.length} probes (dictHash ${vs.hash}) -> ${ladder.slice(0, 10).join(', ')} ` +
       `(${((performance.now() - t0) / 1000).toFixed(1)}s total)`,

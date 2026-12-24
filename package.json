@@ -6,12 +6,12 @@
   "scripts": {
     "test": "npm run test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "bench": "npm exec -w @wordsolv/solver-core tsx bin/simulate.ts --",
-    "solve": "npm exec -w @wordsolv/solver-core tsx bin/solve.ts --",
-    "semantic:vectors": "npm exec -w @wordsolv/semantic-core tsx bin/build-vectors.ts",
-    "semantic:probes": "npm exec -w @wordsolv/semantic-core tsx bin/build-probes.ts",
-    "solve-semantic": "npm exec -w @wordsolv/semantic-core tsx bin/solve-semantic.ts --",
-    "dev": "npm run dev -w @wordsolv/web",
+    "bench": "tsx packages/solver-core/bin/simulate.ts",
+    "solve": "tsx packages/solver-core/bin/solve.ts",
+    "semantic:vectors": "tsx packages/semantic-core/bin/build-vectors.ts",
+    "semantic:probes": "tsx packages/semantic-core/bin/build-probes.ts",
+    "solve-semantic": "tsx packages/semantic-core/bin/solve-semantic.ts",
+    "dev": "npm run dev -w @wordsolv/web --",
     "build": "npm run build -w @wordsolv/web"
   },
   "engines": {

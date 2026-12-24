@@ -44,7 +44,8 @@ function writeEntries(entries: unknown[]): 'ok' | 'failed' {
 
 const idOf = (entry: unknown): unknown => (isObject(entry) ? entry.id : undefined)
 
-function parseEntry(entry: unknown): Session | 'newer' | 'damaged' {
+/** Checks one entry of the list. */
+export function parseEntry(entry: unknown): Session | 'newer' | 'damaged' {
   try {
     if (!isObject(entry) || typeof entry.id !== 'string' || typeof entry.state !== 'string') return 'damaged'
     if (JSON.parse(entry.state).schemaVersion > 1) return 'newer'
@@ -106,6 +107,19 @@ export function deleteDamaged(): void {
   if (entries) writeEntries(entries.filter((e) => parseEntry(e) !== 'damaged'))
 }
 
+/** Add the games of a downloaded list that are missing here or older here. Returns how many. */
+export function addMissing(list: string): number {
+  const entries: unknown = (JSON.parse(list) as { sessions?: unknown }).sessions
+  const mine = new Map(loadSessions().map((s) => [s.id, s.updatedAt]))
+  const missing = (Array.isArray(entries) ? entries : []).map(parseEntry).filter((s) => typeof s === 'object' && s.updatedAt > (mine.get(s.id) ?? -1))
+  return missing.filter((s) => saveSession(s as Session) === 'ok').length
+}
+
+/** `randomUUID` exists only over https, and a development server is opened on a phone over http. */
+export function newId(): string {
+  return crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export function newSession(
   language: Language,
   wordLength: number,
@@ -114,7 +128,7 @@ export function newSession(
 ): Session {
   const state = newGame(language, wordLength, boardCount, maxGuesses)
   return {
-    id: crypto.randomUUID(),
+    id: newId(),
     name: `${language.toUpperCase()} ${wordLength}×${boardCount} — ${new Date().toLocaleDateString()}`,
     state,
     updatedAt: Date.now(),

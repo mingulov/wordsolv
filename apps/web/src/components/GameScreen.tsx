@@ -18,11 +18,11 @@ import { Board, MiniBoard } from './Board'
 import { BoardSheet } from './BoardSheet'
 import { Entry } from './Entry'
 import { Icon } from './Icon'
-import { ImportExportDialog } from './ImportExportDialog'
+import { ExportSheet } from './ExportSheet'
 import { Notice, type NoticeContent } from './Notice'
 import { OpeningsSheet } from './OpeningsSheet'
 import { PaintPanel } from './PaintPanel'
-import { PictureButton } from './PictureButton'
+import { FileButton } from './FileButton'
 import { QualitySheet } from './QualitySheet'
 import { ReadSheet } from './ReadSheet'
 import { SettingsDialog } from './SettingsDialog'
@@ -33,18 +33,18 @@ const SUGGEST_DEBOUNCE_MS = 150
 /** With more boards than this, each one is only a small map of its colours. */
 const MAX_FULL_BOARDS = 4
 
-type Dialog = 'menu' | 'quality' | 'openings' | 'io' | 'settings' | 'about' | { board: number }
+type Dialog = 'menu' | 'quality' | 'openings' | 'export' | 'settings' | 'about' | { board: number }
 
 interface Props {
   session: Session
   onExit: () => void
   /** Continue with another game: an imported one. */
-  onImported: (s: Session) => void
+  onOpen: (s: Session) => void
   /** Start a new game of the same kind. */
   onAgain: (finished: Session) => void
 }
 
-export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX.Element {
+export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Element {
   const i18n = useI18n()
   const { t, n } = i18n
   const { settings } = useSettings()
@@ -225,7 +225,7 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
           onChange={setTyped}
           onEnter={submit}
         >
-          <PictureButton className="btn square" label={t('read.title')} testId="picture" onPictures={setPictures}><Icon name="camera" /></PictureButton>
+          <FileButton className="btn square" label={t('read.title')} testId="picture" onFiles={setPictures}><Icon name="camera" /></FileButton>
         </Entry>
       </>
     )
@@ -261,14 +261,14 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
       <div className="panel">{panel()}</div>
 
       <Notice notice={notice} onClose={() => setNotice(null)} />
-      {pictures && <ReadSheet pictures={pictures} games={[ui.session]} onUpdate={updateFrom} onNew={onImported} onClose={() => setPictures(null)} />}
+      {pictures && <ReadSheet pictures={pictures} games={[ui.session]} onUpdate={updateFrom} onNew={onOpen} onClose={() => setPictures(null)} />}
       {dialog === 'menu' && (
         <Sheet title={gameName(state, i18n)} onClose={() => setDialog(null)}>
           <ul className="menu">
             {canPastePicture() && <li><button data-testid="menu-paste" onClick={() => void paste()}>{t('read.paste')}</button></li>}
             {menuItem('quality', t('quality.title'), 'menu-quality')}
             {menuItem('openings', t('openings.title'), 'menu-openings')}
-            {menuItem('io', t('dialog.importExport'), 'export-open')}
+            {menuItem('export', t('export.title'), 'export-open')}
             {menuItem('settings', t('dialog.settings'), 'settings-open')}
             {menuItem('about', t('dialog.about'), 'about-open')}
           </ul>
@@ -276,7 +276,7 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
       )}
       {dialog === 'quality' && <QualitySheet ratings={state.guesses.length === 0 ? [] : current?.ratings ?? null} onClose={() => setDialog(null)} />}
       {dialog === 'openings' && <OpeningsSheet game={state} onClose={() => setDialog(null)} />}
-      {dialog === 'io' && <ImportExportDialog session={ui.session} onClose={() => setDialog(null)} onImported={onImported} />}
+      {dialog === 'export' && <ExportSheet game={state} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
       {dialog === 'about' && <AboutDialog onClose={() => setDialog(null)} />}
       {typeof dialog === 'object' && dialog !== null && (

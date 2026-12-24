@@ -1,11 +1,15 @@
 // Trains the network for one alphabet on the letters from draw-letters.mjs and writes letters/<language>.json.
-// Usage: npx tsx tools/train.ts <folder of draw-letters> <ru|en> [hidden=32] [epochs=30]
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { oneOf, readCommand, replaceFile, whole } from '../../solver-core/bin/cli'
 import { GLYPH, classify, glyphOf, type Letters } from '../src/letters'
 import type { Raster } from '../src/tiles'
 
-const [dir, lang, hiddenArg = '32', epochsArg = '30'] = process.argv.slice(2)
-const H = Number(hiddenArg), EPOCHS = Number(epochsArg), D = GLYPH * GLYPH
+const { values, files: [dir] } = readCommand('train <folder of draw-letters> [--lang ru] [--hidden 32] [--epochs 30]', {
+  lang: { type: 'string', default: 'ru' }, hidden: { type: 'string', default: '32' }, epochs: { type: 'string', default: '30' },
+}, 1)
+const lang = oneOf('lang', values.lang, ['ru', 'en'])
+const H = whole('hidden', values.hidden, 1, 1024), EPOCHS = whole('epochs', values.epochs, 1), D = GLYPH * GLYPH
 const CLASSES = lang === 'ru' ? 'абвгдежзийклмнопрстуфхцчшщъыьэюя' : 'abcdefghijklmnopqrstuvwxyz'
 const C = CLASSES.length
 const bin = readFileSync(`${dir}/sheets.bin`)
@@ -81,5 +85,5 @@ const acc = (set: Sample[]): string => {
 console.log(`${lang} train fonts: ${acc(train)}`)
 console.log(`${lang} UNSEEN fonts: ${acc(held)}`)
 for (const f of new Set(held.map((h) => h.font))) console.log(`   ${f}: ${acc(held.filter((h) => h.font === f)).split(';')[0]}`)
-writeFileSync(new URL(`../letters/${lang}.json`, import.meta.url), JSON.stringify({ inputs: D, hidden: H, classes: CLASSES, parts: packed.map((p) => ({ s: p.s, q: Buffer.from(p.q.buffer).toString('base64') })) }))
+replaceFile(fileURLToPath(new URL(`../letters/${lang}.json`, import.meta.url)), JSON.stringify({ inputs: D, hidden: H, classes: CLASSES, parts: packed.map((p) => ({ s: p.s, q: Buffer.from(p.q.buffer).toString('base64') })) }))
 console.log(`${lang} weights: ${P.reduce((n, p) => n + p.length, 0)} bytes as int8, ${((Date.now() - t0) / 1000).toFixed(0)}s total`)

@@ -1,6 +1,7 @@
 /** Compiles dict/raw/* into dict/assets/<lang>-<len>.txt. Run: npx tsx dict/build.ts */
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { readCommand, replaceFile } from '../bin/cli'
 import { makeDictionary, normalizeWord, serializeDict } from '../src/dictionary'
 import type { Language } from '../src/types'
 
@@ -12,7 +13,6 @@ const HERE = import.meta.dirname
  * carry the prior, so every ranked noun gets answer priority.
  */
 const T1_CAP: Record<Language, number> = { en: 3500, ru: Number.POSITIVE_INFINITY }
-const RANK_SOURCE: Record<Language, string> = { en: 'en_50k.txt', ru: 'ru_full.txt' }
 const LENGTHS = [4, 5, 6, 7, 8]
 
 function readLines(name: string): string[] {
@@ -43,27 +43,35 @@ function baseWords(lang: Language, file: string): Set<string> {
  * `extra`: known answers of real games. They always get answer priority; without a rank they are the rarest ones.
  * `refused`: words that the games do not accept. They stay known, but at the very end.
  */
-function build(lang: Language, base: Set<string>, ranks: Map<string, number>, extra: Set<string>, refused = new Set<string>()): void {
+function build(lang: Language, base: Set<string>, ranks: Map<string, number>, extra: Set<string>, refused = new Set<string>()): [string, string][] {
   const rank = (w: string): number => ranks.get(w) ?? Infinity
-  for (const len of LENGTHS) {
+  return LENGTHS.map((len) => {
     const all = [...new Set([...base, ...extra])].filter((w) => w.length === len)
     const ranked = all.filter((w) => (ranks.has(w) || extra.has(w)) && !refused.has(w)).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))
     const t1 = ranked.filter((w, i) => i < T1_CAP[lang] || extra.has(w))
     const t1Set = new Set(t1)
     const last = (w: string): number => (refused.has(w) ? 1 : 0)
     const t2 = all.filter((w) => !t1Set.has(w)).sort((a, b) => last(a) - last(b) || (a < b ? -1 : 1))
+    if (t1.length < 300 || t1.length + t2.length < 1000) throw new Error(`${lang}-${len}: suspiciously small dictionary — check raw inputs`)
     if (lang === 'ru' && len === 5)
       for (const w of ['качка', 'кадка'])
         if (!t1Set.has(w)) throw new Error(`ru-5 calibration check failed: "${w}" must be in T1`)
-    const dict = makeDictionary(lang, len, t1, t2)
-    const out = join(HERE, 'assets', `${lang}-${len}.txt`)
-    writeFileSync(out, serializeDict(dict))
-    console.log(`${lang}-${len}: t1=${t1.length} total=${dict.words.length}`)
-    if (t1.length < 300 || dict.words.length < 1000)
-      throw new Error(`${lang}-${len}: suspiciously small dictionary — check raw inputs`)
-  }
+    return [`${lang}-${len}.txt`, serializeDict(makeDictionary(lang, len, t1, t2))]
+  })
 }
 
-mkdirSync(join(HERE, 'assets'), { recursive: true })
-build('en', baseWords('en', 'enable1.txt'), freqRanks('en', RANK_SOURCE.en), baseWords('en', 'en_extra.txt'))
-build('ru', baseWords('ru', 'russian_nouns.txt'), freqRanks('ru', RANK_SOURCE.ru), baseWords('ru', 'ru_extra.txt'), baseWords('ru', 'ru_refused.txt'))
+/** All dictionaries: file name and content. Throws before anything is written if an input looks wrong. */
+export function buildDictionaries(): Map<string, string> {
+  return new Map([
+    ...build('en', baseWords('en', 'enable1.txt'), freqRanks('en', 'en_50k.txt'), baseWords('en', 'en_extra.txt')),
+    ...build('ru', baseWords('ru', 'russian_nouns.txt'), freqRanks('ru', 'ru_nouns_freq.txt'), baseWords('ru', 'ru_extra.txt'), baseWords('ru', 'ru_refused.txt')),
+  ])
+}
+
+if (process.argv[1] === import.meta.filename) {
+  readCommand('build', {})
+  for (const [name, text] of buildDictionaries()) {
+    replaceFile(join(HERE, 'assets', name), text)
+    console.log(`${name}: ${text.split('\n', 1)[0]}`)
+  }
+}

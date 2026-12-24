@@ -1,28 +1,31 @@
-/** CLI: npx tsx bin/simulate.ts --lang ru --len 5 --boards 4 --games 500 --seed 42 */
+/** Plays many games and counts the wins. From the main folder: npm run bench -- --games 1000 --seed 7 */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { parseDictAsset } from '../src/dictionary'
 import { simulateGames, type Suggester } from '../src/simulate'
 import { suggest } from '../src/solver'
 import { defaultOptions } from '../src/types'
+import { GAME_OPTIONS, gameKind, readCommand, whole } from './cli'
 
-function arg(name: string, dflt: string): string {
-  const i = process.argv.indexOf(`--${name}`)
-  return i === -1 ? dflt : process.argv[i + 1]
-}
-
-const lang = arg('lang', 'ru')
-const len = Number(arg('len', '5'))
-const boards = Number(arg('boards', '4'))
-const games = Number(arg('games', '500'))
-const seed = Number(arg('seed', '42'))
+const { values } = readCommand(
+  'bench [--lang ru] [--len 5] [--boards 4] [--games 500] [--seed 42]',
+  { ...GAME_OPTIONS, games: { type: 'string', default: '500' }, seed: { type: 'string', default: '42' } },
+)
+const { lang, len, boards } = gameKind(values)
+const games = whole('games', values.games, 1)
+const seed = whole('seed', values.seed, 0)
 
 const dict = parseDictAsset(readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', `${lang}-${len}.txt`), 'utf8'))
 const opts = defaultOptions()
-const suggester: Suggester = (state, d) => suggest(state, d, opts)
+let started = 0
+const suggester: Suggester = (state, d) => {
+  if (state.guesses.length === 0 && process.stderr.isTTY) process.stderr.write(`\rgame ${++started} of ${games} `)
+  return suggest(state, d, opts)
+}
 
 const t0 = performance.now()
 const r = simulateGames(dict, boards, games, seed, suggester)
+if (process.stderr.isTTY) process.stderr.write('\r')
 const secs = ((performance.now() - t0) / 1000).toFixed(1)
 console.log(`${lang}-${len}x${boards} games=${games} seed=${seed} (${secs}s)`)
 console.log(`winRate=${(r.winRate * 100).toFixed(2)}% avgGuesses=${r.avgGuesses.toFixed(3)}`)

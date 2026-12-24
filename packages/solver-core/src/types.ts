@@ -1,3 +1,4 @@
+import { normalizeWord } from './dictionary'
 import { allGreen, type Pattern } from './pattern'
 
 export type Language = 'en' | 'ru'
@@ -93,25 +94,27 @@ export function serializeGameState(state: GameState): string {
   return JSON.stringify(state)
 }
 
+/** The kinds of game that dictionaries, files and saved games may have. */
+export const WORD_LENGTHS = [4, 5, 6, 7, 8] as const
+export const MAX_BOARDS = 16
+
+/** Reads a saved game and refuses everything that the rest of the engine could not work with. */
 export function parseGameState(json: string): GameState {
   const raw: unknown = JSON.parse(json)
-  if (typeof raw !== 'object' || raw === null) throw new Error('GameState: not an object')
-  const o = raw as Record<string, unknown>
-  if (o.schemaVersion !== 1) throw new Error(`GameState: unsupported schemaVersion ${String(o.schemaVersion)}`)
-  if (o.language !== 'en' && o.language !== 'ru') throw new Error('GameState: bad language')
-  if (!Array.isArray(o.boards)) throw new Error('GameState: bad boards')
-  if (typeof o.wordLength !== 'number' || typeof o.boardCount !== 'number' || typeof o.maxGuesses !== 'number')
-    throw new Error('GameState: bad numeric fields')
-  if (!Array.isArray(o.guesses) || !o.guesses.every((g) => typeof g === 'string'))
-    throw new Error('GameState: bad guesses')
-  if (o.boards.length !== o.boardCount)
-    throw new Error('GameState: bad boards')
-  for (const b of o.boards as unknown[]) {
-    const bb = b as Record<string, unknown>
-    if (!Array.isArray(bb.feedback) || bb.feedback.length !== o.guesses.length)
-      throw new Error('GameState: boards feedback length must match guesses')
-    if (!bb.feedback.every((f) => typeof f === 'number'))
-      throw new Error('GameState: boards feedback must be numeric patterns')
+  const check = (ok: boolean, what: string): void => {
+    if (!ok) throw new Error(`GameState: bad ${what}`)
   }
-  return raw as GameState
+  check(typeof raw === 'object' && raw !== null, 'value')
+  const o = raw as GameState
+  check(o.schemaVersion === 1, `schemaVersion ${String(o.schemaVersion)}`)
+  check(o.language === 'en' || o.language === 'ru', 'language')
+  check(Array.isArray(o.boards) && o.boards.length === o.boardCount && o.boardCount >= 1 && o.boardCount <= MAX_BOARDS, 'boards')
+  check((WORD_LENGTHS as readonly number[]).includes(o.wordLength), 'wordLength')
+  check(typeof o.maxGuesses === 'number', 'maxGuesses')
+  const isWord = (g: unknown): boolean => typeof g === 'string' && g.length === o.wordLength && normalizeWord(o.language, g) === g
+  check(Array.isArray(o.guesses) && o.guesses.every(isWord), 'guesses')
+  const isPattern = (f: unknown): boolean => Number.isInteger(f) && (f as number) >= 0 && (f as number) <= allGreen(o.wordLength)
+  for (const b of o.boards)
+    check(Array.isArray(b?.feedback) && b.feedback.length === o.guesses.length && b.feedback.every(isPattern), 'feedback')
+  return o
 }

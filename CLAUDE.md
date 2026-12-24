@@ -53,7 +53,7 @@ Support modules layered on the same primitives: `rate.ts` (retro-scores each pla
 
 ### Dictionaries and openers
 
-`dict/raw/*` is vendored (`dict/download.sh` re-fetches + checksums), except our own lists: `ru_extra.txt` and `en_extra.txt` (answers of the real games that the sources lack, always in T1) and `ru_refused.txt` (words the game refuses, put at the very end). See `dict/SOURCES.md`. EN caps T1 at 3,500 (`T1_CAP` in `dict/build.ts`); RU has **no cap** (the base list is nouns only, so every ranked noun is answer-priority). The build asserts calibration words are present and refuses suspiciously small outputs.
+`dict/raw/*` is vendored (`dict/download.sh` downloads again and stops if a list has changed; `--accept` takes the new version), except our own lists: `ru_extra.txt` and `en_extra.txt` (answers of the real games that the sources lack, always in T1) and `ru_refused.txt` (words the game refuses, put at the very end). See `dict/SOURCES.md`. EN caps T1 at 3,500 (`T1_CAP` in `dict/build.ts`); RU has **no cap** (the base list is nouns only, so every ranked noun is answer-priority). The build checks everything before it writes a file; `dict/build.test.ts` fails when the committed dictionaries are not what the lists give.
 
 After a change of the word lists or of the scoring (`SOLVE_BONUS`, `URGENCY_WEIGHT`, `answerWeight`, `entropyOf`, endgame), run in `packages/solver-core`, in this order:
 
@@ -100,6 +100,10 @@ Saved data (`state/storage.ts`, `sessionStore.ts`, `semanticSession.ts`) outlive
 A solver reply belongs to one exact `GameState` (`replyState` in `useSolver`): never combine its board data with another state.
 
 Deployment base path is derived at build time from `GITHUB_REPOSITORY` (`pagesBase()` in `vite.config.ts`): `/` for `*.github.io`, `/<repo>/` otherwise. Never hardcode a base; use `import.meta.env.BASE_URL` (see `dictUrlFor`).
+
+Games leave and enter the app as text (`ExportSheet`, `ImportSheet`, `state/importText.ts`). The import must go on reading everything that the app has ever written: the text format, the JSON of older versions and the file of "Download my data".
+
+The command-line tools in `*/bin` and `*/tools` share `solver-core/bin/cli.ts`: it checks all options before anything runs, and `replaceFile` never leaves half a file.
 
 ## Docs
 

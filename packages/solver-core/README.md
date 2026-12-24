@@ -71,31 +71,37 @@ npm run bench -- --lang ru --len 5 --boards 4 --games 1000 --seed 7      # from 
 prints the share of won games, the average number of guesses and the lost games. The same seed gives the same games, except
 that a very slow computer can hit the time limit of the endgame search.
 
-## File-based assistant CLI
-
-`bin/solve.ts` drives the solver from a plain-text game file — edit it in
-any external editor, save, and re-run to get board statuses and the next
-best guesses. No interactive input.
+## Advice in a terminal
 
 ```bash
-npm run solve -- game.txt                  # solve once and print
-npm run solve -- game.txt --init ru-5x4    # write a fresh template
-npm run solve -- game.txt --watch          # re-solve on every save
+npm run solve -- game.txt --init ru-5x4    # write a new, empty game file
+npm run solve -- game.txt                  # print the advice for the game in this file; "-" reads standard input
+npm run solve -- game.txt --watch          # print it again after every save
 ```
 
-File format — one header block, then one line per guess (word + one color
-group per board):
+All tools explain themselves with `--help` and refuse unknown options and impossible values before they do anything. They
+end with exit code 1 after an error, also when the colours contradict each other.
+
+### The format of a game file
+
+The app writes the same format ("Save as text") and reads it back ("Load a saved game").
 
 ```
+format 1
 lang ru
 len 5
 boards 4
 
-терка +*--- ----- +--*- -----
+терка +*--- ----- +--*- -----    # a note
 копал ----- *--+- . *----
 ```
 
-Symbols: `+` correct place, `*` in word/wrong place, `-` not in word (also
-`G`/`Y`/`X` or `2`/`1`/`0`); a lone `.` means "board already solved, skip".
-`--watch` (`fs.watchFile`, 1 s poll) pairs naturally with editing the file
-in your editor of choice — save it there and the terminal re-renders.
+- First the headers: `lang` (`ru` or `en`), `len` (4 to 8), `boards` (1 to 16), and optionally `max` (attempts) and
+  `format`. A file without `format` has format 1; a higher number is refused, because a newer version wrote the file.
+- Then one line per guess: the word and the colours for every board, in the order of the boards.
+- `+` right place, `*` other place, `-` not in the word. Also accepted: `G`/`Y`/`X`, `2`/`1`/`0`, `🟩`/`🟨`/`⬜`/`⬛`.
+- A single `.` instead of the colours: this board was solved before.
+- Everything after `#` is a note. The file has to be UTF-8.
+
+`parseGameFile` throws a `GameFileError` with a `code`, a line number and values, from which the app makes a sentence in the
+user's language. New codes need a text `import.<code>` in both files of `apps/web/src/i18n`.

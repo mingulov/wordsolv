@@ -1,8 +1,9 @@
 /** Compiles araneum into dict/assets/ru.vec.bin. Run: npx tsx bin/build-vectors.ts */
-import { createReadStream, mkdirSync, writeFileSync } from 'node:fs'
+import { createReadStream } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { join } from 'node:path'
 import { createGunzip } from 'node:zlib'
+import { readCommand, replaceFile } from '../../solver-core/bin/cli'
 import { normalizeWord } from '../src/types'
 import { serializeVectors } from '../src/vectors'
 
@@ -12,6 +13,7 @@ const DIM = 300
 const MIN_LEN = 2
 
 async function main(): Promise<void> {
+  readCommand('build-vectors', {})
   const words: string[] = []
   const chunks: number[][] = []
   const seen = new Set<string>()
@@ -46,9 +48,8 @@ async function main(): Promise<void> {
   if (words.length < 30000)
     throw new Error(`only ${words.length} noun lemmas — expected >30000; check the raw input`)
 
-  mkdirSync(join(HERE, 'assets'), { recursive: true })
   const bytes = serializeVectors(words, rows, DIM)
-  writeFileSync(join(HERE, 'assets', 'ru.vec.bin'), bytes)
+  replaceFile(join(HERE, 'assets', 'ru.vec.bin'), bytes)
   console.log(`ru.vec.bin: ${words.length} words, ${(bytes.length / 1e6).toFixed(1)} MB`)
 }
 

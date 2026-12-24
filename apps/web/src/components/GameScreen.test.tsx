@@ -45,7 +45,7 @@ function renderGame(session: Session, update: (patch: Partial<Settings>) => void
   return render(
     <SettingsContext.Provider value={{ settings, update }}>
       <I18nProvider lang="en">
-        <GameScreen session={session} onExit={() => {}} onImported={() => {}} onAgain={() => {}} />
+        <GameScreen session={session} onExit={() => {}} onOpen={() => {}} onAgain={() => {}} />
       </I18nProvider>
     </SettingsContext.Provider>,
   )

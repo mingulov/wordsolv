@@ -1,12 +1,27 @@
-import { readFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { parseDictAsset } from '../src/dictionary'
+import { buildDictionaries } from './build'
 
 const asset = (name: string) =>
   parseDictAsset(readFileSync(join(import.meta.dirname, 'assets', name), 'utf8'))
 
+it('the word lists from other projects are exactly the ones that were recorded', () => {
+  const raw = join(import.meta.dirname, 'raw')
+  const recorded = readFileSync(join(raw, 'checksums.txt'), 'utf8').trim().split('\n').map((line) => line.split(/\s+/))
+  for (const [sum, name] of recorded) expect(createHash('sha256').update(readFileSync(join(raw, name))).digest('hex'), name).toBe(sum)
+  const ours = ['checksums.txt', 'en_extra.txt', 'ru_extra.txt', 'ru_refused.txt']
+  expect(recorded.map(([, name]) => name).sort()).toEqual(readdirSync(raw).filter((f) => !ours.includes(f)).sort())
+})
+
 describe('built dictionary assets', () => {
+  it('are up to date with the word lists', () => {
+    const built = buildDictionaries()
+    expect(built.size).toBe(10)
+    for (const [name, text] of built) expect(text === readFileSync(join(import.meta.dirname, 'assets', name), 'utf8'), `${name}: run dict/build.ts`).toBe(true)
+  })
   it('exist for every language and length with sane sizes', () => {
     for (const lang of ['en', 'ru'] as const) {
       for (let len = 4; len <= 8; len++) {
