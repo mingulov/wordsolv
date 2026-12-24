@@ -8,6 +8,11 @@ const port = Number(process.env.E2E_PORT ?? 4173)
 export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
+  // pages.spec.ts deploys new and even broken releases on the server that all tests share, so it has to run alone.
+  projects: [
+    { name: 'app', testIgnore: 'pages.spec.ts' },
+    { name: 'deployment', testMatch: 'pages.spec.ts', dependencies: ['app'] },
+  ],
   // The typical user: a Russian phone, held upright.
   use: { baseURL: `http://localhost:${port}${base}`, locale: 'ru-RU', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
   webServer: {
