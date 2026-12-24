@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: monthly }
+    cooldown: { default-days: 7 }       # let a bad or hijacked release be noticed and pulled first
+    groups:
+      compatible: { update-types: [minor, patch] }   # one PR; the only one that must be merged regularly
+      major: { update-types: [major] }               # separate, so a breaking major cannot hold back the rest
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups:
+      actions: { patterns: ['*'] }

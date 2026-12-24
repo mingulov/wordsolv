@@ -105,26 +105,13 @@ a sanity check against the CI floor's spirit (≈95%, the `en-5x1` lite
 floor): it measured **100.00% win rate, avgGuesses 3.573** over 1000 games
 (seed 7, deep mode) — comfortably clear, no gap to report.
 
-## Regression gates (CI)
+## Regression check
 
-`src/benchmark.test.ts` runs a smaller (200-game, seed 42) version of the
-ru-5x4-deep and en-5x1-lite configs on every `npm test`. The two floors
-are derived differently, so each is stated honestly rather than under one
-blanket "~2pp below measured" rule:
-
-- ru-5x4 deep: winRate ≥ 0.98 (measured: 100.00% over 1000 games; floor =
-  measured 1000-game winRate 1.00 − 0.02, i.e. 2 percentage points of
-  headroom below the actual measurement).
-- en-5x1 lite: winRate ≥ 0.95, avgGuesses ≤ 4.5 (measured: 100.00% / 3.622
-  over 1000 games). This floor is a conservative one carried over from the
-  original spec/plan rather than back-derived from the measured figure —
-  it works out to 5 percentage points of winRate headroom and ~0.9
-  guesses of avgGuesses headroom versus the measured 1000-game run.
-
-These CI gates certify non-regression on every commit (seeded 200-game
-runs); they are deliberately looser than the spec's ≥99% RU 5×4 win-rate
-target, which is certified separately by the recorded 1000-game runs
-above, not by the CI gate's 0.98 floor itself.
+`src/games.test.ts` pins 19 whole games (four configurations) and runs with the
+fast tests. It replaced two seeded 200-game win-rate gates, mentioned further
+down in the history: those took about ten minutes and let most deliberate engine
+changes pass, while the pinned games catch them in seconds. Win rates are
+measured by hand with `npm run bench`.
 
 ## Endgame calibration (2026-07-22)
 

@@ -256,9 +256,8 @@ From the workspace root, the same CLI is available via:
 npm run bench -- --lang ru --len 5 --boards 4 --games 1000 --seed 7 --mode deep
 ```
 
-See `BENCHMARKS.md` for recorded results and `src/benchmark.test.ts` for
-the CI-enforced statistical regression gates (seeded 200-game runs with a
-floor set below measured performance for statistical headroom).
+See `BENCHMARKS.md` for recorded results. `src/games.test.ts` pins 19 whole
+games, so that any change in playing behaviour shows up in the fast tests.
 
 ## File-based assistant CLI
 

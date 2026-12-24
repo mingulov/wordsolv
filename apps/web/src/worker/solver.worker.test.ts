@@ -89,9 +89,12 @@ function waitForFinal(id: number): Promise<WorkerReply> {
   return new Promise((resolve) => waiters.set(id, resolve))
 }
 
-async function send(req: SuggestRequest): Promise<WorkerReply> {
-  const done = waitForFinal(req.id)
-  self.onmessage?.(new MessageEvent('message', { data: req }))
+let lastId = 0 // the worker drops ids below the newest one, so ids must grow in the order the tests run
+
+async function send(req: Omit<SuggestRequest, 'id'>): Promise<WorkerReply> {
+  const id = ++lastId
+  const done = waitForFinal(id)
+  self.onmessage?.(new MessageEvent('message', { data: { ...req, id } }))
   return done
 }
 
@@ -120,8 +123,7 @@ it('threads a loaded opening book into suggest and rateGuessRow', async () => {
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 101,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateOk,
     mode: 'lite',
@@ -152,8 +154,7 @@ it('degrades to a null book with a normal result reply (no error) when the move-
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 202,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: state404,
     mode: 'lite',
@@ -192,8 +193,7 @@ it('keeps the move-0 book but leaves move1 null when the move-1 fetch 404s', asy
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 250,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateM1_404,
     mode: 'lite',
@@ -260,8 +260,7 @@ it('decompresses and parses a real gzipped move-1 book on a successful fetch', a
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 260,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateM1Ok,
     mode: 'lite',
@@ -331,8 +330,7 @@ it('parses an already-decompressed move-1 book (host pre-decompressed via Conten
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 261,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateM1Plain,
     mode: 'lite',
@@ -387,8 +385,7 @@ it('degrades to move1 = null (keeping move0) when the move-1 body is neither gzi
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 262,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateM1Garbage,
     mode: 'lite',
@@ -430,8 +427,7 @@ it('resolves mode "auto" to lite without building a pattern table', async () => 
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 301,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateAuto,
     mode: 'auto',
@@ -455,8 +451,7 @@ it('resolves mode "deep" to deep and builds a pattern table', async () => {
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 302,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateDeep,
     mode: 'deep',
@@ -480,8 +475,7 @@ it('resolves mode "lite" to lite without building a pattern table (explicit)', a
     }),
   )
 
-  const req: SuggestRequest = {
-    id: 303,
+  const req: Omit<SuggestRequest, 'id'> = {
     type: 'suggest',
     state: stateLite,
     mode: 'lite',

@@ -1,6 +1,6 @@
 import { bookLookup, type OpeningBook } from './book'
 import { answerWeight, boardView, type Dictionary } from './dictionary'
-import { scoreGuess } from './pattern'
+import { GREEN, YELLOW } from './pattern'
 import type { PatternTable } from './patternTable'
 import { djb2, mulberry32 } from './random'
 import { solvedWordOf, type GameState, type SolverOptions, type Suggestion } from './types'
@@ -19,19 +19,56 @@ export function weightsFor(candidates: string[], dict: Dictionary): Float64Array
   return w
 }
 
+const MAX_LEN = 8
+/** Distinct for every letter of one alphabet: a-z or а-я (no ё). */
+const letterCode = (word: string, i: number): number => word.charCodeAt(i) & 63
+const lettersOf = new WeakMap<string[], Uint8Array>()
+
+/** Letter codes of all `words`, back to back. Cached: the pair loop below must not touch strings. */
+function encoded(words: string[], len: number): Uint8Array {
+  let codes = lettersOf.get(words)
+  if (!codes) {
+    codes = new Uint8Array(words.length * len)
+    for (let w = 0, at = 0; w < words.length; w++)
+      for (let i = 0; i < len; i++) codes[at++] = letterCode(words[w], i)
+    lettersOf.set(words, codes)
+  }
+  return codes
+}
+
+// Scratch space, reused so that scoring allocates nothing. `mass` and `left` are all zero between calls.
+/** Weight per pattern id. */
+const mass = new Float64Array(3 ** MAX_LEN)
+/** Pattern ids in first-seen order: the order of the sum below decides its last bit. */
+const seen = new Int32Array(3 ** MAX_LEN)
+/** Answer letters not matched yet, by letter code. */
+const left = new Uint8Array(64)
+const g = new Uint8Array(MAX_LEN)
+
 /** Shannon entropy (bits) of the weighted pattern distribution of `guess` over `candidates`. */
 export function entropyOf(guess: string, candidates: string[], weights: Float64Array): number {
-  const byPattern = new Map<number, number>()
+  const len = guess.length
+  const answers = encoded(candidates, len)
+  for (let i = 0; i < len; i++) g[i] = letterCode(guess, i)
+  let distinct = 0
   let total = 0
-  for (let i = 0; i < candidates.length; i++) {
-    const p = scoreGuess(guess, candidates[i])
-    byPattern.set(p, (byPattern.get(p) ?? 0) + weights[i])
+  for (let i = 0, at = 0; i < candidates.length; i++, at += len) {
+    // Same rule as `scoreGuess`, inlined over letter codes.
+    for (let k = 0; k < len; k++) if (answers[at + k] !== g[k]) left[answers[at + k]]++
+    let p = 0
+    for (let k = 0, base = 1; k < len; k++, base *= 3) {
+      if (answers[at + k] === g[k]) p += GREEN * base
+      else if (left[g[k]] > 0) { left[g[k]]--; p += YELLOW * base }
+    }
+    for (let k = 0; k < len; k++) left[answers[at + k]] = 0
+    if (mass[p] === 0) seen[distinct++] = p
+    mass[p] += weights[i]
     total += weights[i]
   }
-  if (total === 0) return 0
   let h = 0
-  for (const w of byPattern.values()) {
-    const pr = w / total
+  for (let i = 0; i < distinct; i++) {
+    const pr = mass[seen[i]] / total
+    mass[seen[i]] = 0
     h -= pr * Math.log2(pr)
   }
   return h
@@ -65,11 +102,17 @@ export interface BoardCandidates {
   /** Dictionary indexes of `candidates`, same order (parallel array). */
   candIdx: Int32Array
   weights: Float64Array
+  /** Sum of `weights`. */
+  total: number
+  /** Dictionary index -> weight, for the candidates only. */
+  weightOf: Map<number, number>
   tier: 1 | 2
   solvedWord: string | null
 }
 
 export function boardCandidatesOf(state: GameState, dict: Dictionary): BoardCandidates[] {
+  // Boards with the same feedback so far (all of them at move 0) share one object.
+  const shared = new Map<string, BoardCandidates>()
   return state.boards.map((board, b) => {
     const solved = solvedWordOf(state, b)
     if (solved) {
@@ -77,10 +120,15 @@ export function boardCandidatesOf(state: GameState, dict: Dictionary): BoardCand
         candidates: [],
         candIdx: new Int32Array(0),
         weights: new Float64Array(0),
+        total: 0,
+        weightOf: new Map(),
         tier: 1 as const,
         solvedWord: solved,
       }
     }
+    const key = board.feedback.join()
+    const same = shared.get(key)
+    if (same) return same
     const view = boardView(dict, state.guesses, board.feedback)
     const candIdx = new Int32Array(view.candidates.length)
     for (let i = 0; i < view.candidates.length; i++) {
@@ -88,7 +136,16 @@ export function boardCandidatesOf(state: GameState, dict: Dictionary): BoardCand
       if (idx === undefined) throw new Error(`candidate "${view.candidates[i]}" not found in dictionary index`)
       candIdx[i] = idx
     }
-    return { ...view, candIdx, weights: weightsFor(view.candidates, dict), solvedWord: null }
+    const weights = weightsFor(view.candidates, dict)
+    let total = 0
+    const weightOf = new Map<number, number>()
+    for (let i = 0; i < weights.length; i++) {
+      total += weights[i]
+      weightOf.set(candIdx[i], weights[i])
+    }
+    const bc: BoardCandidates = { ...view, candIdx, weights, total, weightOf, solvedWord: null }
+    shared.set(key, bc)
+    return bc
   })
 }
 
@@ -111,20 +168,21 @@ export function scoreWordAgainst(
 ): { score: number; isCandidateFor: number[] } {
   let score = 0
   const isCandidateFor: number[] = []
+  let h = 0
   for (let slot = 0; slot < unsolved.length; slot++) {
     const { bc, b } = unsolved[slot]
     const urgency = 1 + (URGENCY_WEIGHT * Math.log2(bc.candidates.length + 1)) / Math.max(1, guessesLeft)
-    const h = hLookup && wordIdx !== undefined
-      ? hLookup(wordIdx, slot)
-      : table && wordIdx !== undefined
-        ? entropyOfIdx(wordIdx, bc.candIdx, bc.weights, table)
-        : entropyOf(word, bc.candidates, bc.weights)
+    if (slot === 0 || bc !== unsolved[slot - 1].bc) {
+      h = hLookup && wordIdx !== undefined
+        ? hLookup(wordIdx, slot)
+        : table && wordIdx !== undefined
+          ? entropyOfIdx(wordIdx, bc.candIdx, bc.weights, table)
+          : entropyOf(word, bc.candidates, bc.weights)
+    }
     score += urgency * h
-    const ci = bc.candidates.indexOf(word)
-    if (ci !== -1) {
-      let total = 0
-      for (const w of bc.weights) total += w
-      score += SOLVE_BONUS * (bc.weights[ci] / total)
+    const w = wordIdx === undefined ? undefined : bc.weightOf.get(wordIdx)
+    if (w !== undefined) {
+      score += SOLVE_BONUS * (w / bc.total)
       isCandidateFor.push(b)
     }
   }

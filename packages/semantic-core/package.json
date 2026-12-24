@@ -6,12 +6,7 @@
   "main": "src/index.ts",
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
-  },
-  "devDependencies": {
-    "@types/node": "^26.1.1",
-    "tsx": "^4.20.3",
-    "typescript": "^7.0.2",
-    "vitest": "^4.1.10"
+    "typecheck": "tsc --noEmit",
+    "test:quality": "vitest run --config vitest.benchmark.config.ts"
   }
 }
