@@ -38,7 +38,7 @@ Consumed as raw TypeScript (`"main": "src/index.ts"`) — there is no compile st
 Core data model:
 - **Pattern** (`pattern.ts`) — one guess's colors packed base-3 into a number, digit `i` = position `i`, `GRAY=0 YELLOW=1 GREEN=2`. `allGreen(len) = 3**len - 1` is how "solved" is detected everywhere.
 - **Dictionary** (`dictionary.ts`) — one flat `words` array with **T1** (frequency-ranked answer-priority words) first and **T2** (the rest, alphabetical) after; `t1Count` is the boundary. `boardView` filters T1 only and *transparently widens* to T1+T2 when T1 has no survivors. `answerWeight(index, t1Count)` is the frequency prior driving entropy weighting (T2 gets a flat 0.05 discount). Asset format is a one-line header + one word per line (`parseDictAsset`/`serializeDict`).
-- **GameState** (`types.ts`) — `guesses: string[]` shared across boards, plus per-board `feedback: Pattern[]` that must stay exactly the same length as `guesses`. `parseGameState` enforces that invariant; several call sites assume it.
+- **GameState** (`types.ts`) — `guesses: string[]` shared across boards, plus per-board `feedback: Pattern[]` that must stay exactly the same length as `guesses`. `parseGameState` enforces that invariant; several call sites assume it. Optional: `hard` (one board; `allowedIn` in `filter.ts` limits the words) and `open` (boards that open one after another: the feedback of closed boards is unknown and stored as 0, so advice must always get `openPart(state)`).
 
 `suggest()` (`solver.ts`) picks a guess in three phases, in order:
 1. **opener** — replay `src/openers.json[<lang>-<len>x<boards>]` while the game has followed it exactly.
@@ -91,10 +91,12 @@ Icons and the link preview are drawn by `node scripts/make-icons.mjs` from `publ
 
 Solving runs in Web Workers (`src/worker/`, protocol in `protocol.ts`). Every request has an increasing `id`; the worker works only on the newest one and looks for a newer one between its steps. It answers twice: `result` (the advice) and then `details` (ratings of the played words, repairs), so the advice never waits. It keeps dictionaries and ratings between requests; `useSolver` restarts it once after a crash and repeats the last request.
 
-Data files: all dictionaries and books are copied to `public/dict`. The service worker precaches the dictionaries and the books for 5 letters, so every kind of game works offline after one visit; the other books only save some seconds and are kept once they were used (cache `first-moves`). The Contexto files (28 MB) are imported from semantic-core with `?url` (`state/semanticAssets.ts`), so their names contain a content hash; `semantic.worker.ts` downloads them with progress and keeps them itself in the cache `semantic-vectors`, because the service worker doesn't control the first visit.
+Data files: all dictionaries and books are copied to `public/dict`. The service worker precaches the dictionaries for 4 to 8 letters and the books for 5, so these games work offline after one visit; the rest is kept once it was used (cache `first-moves`). The Contexto files (28 MB) are imported from semantic-core with `?url` (`state/semanticAssets.ts`), so their names contain a content hash; `semantic.worker.ts` downloads them with progress and keeps them itself in the cache `semantic-vectors`, because the service worker doesn't control the first visit.
 
 `gameReducer.ts` owns the board-editing rules:
 - A new word counts as `uncoloured`. Until the user confirms its colours, no advice is requested and no other word can be entered.
+- A practice game (`Session.answers`) gets its colours from the reducer, and nothing can be edited. `quiet` keeps the advice and the number of words that fit hidden until the user asks.
+- With `state.open`, the next board opens when all open ones are solved, and then all words get their colours on it (`opening`).
 - Once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. The user's own colours for those rows stay in `covered` and return if the solve row changes; rows played after the solve never had any, so they are flagged in `recheck`.
 
 Screenshots arrive by file, paste or Android's share menu (`public/sw-extra.js` is part of the service worker), are read in `reader.worker.ts` (one worker per picture, so its memory is returned) and are always shown in `ReadSheet` before anything changes.
@@ -105,7 +107,7 @@ A solver reply belongs to one exact `GameState` (`replyState` in `useSolver`): n
 
 Deployment base path is derived at build time from `GITHUB_REPOSITORY` (`pagesBase()` in `vite.config.ts`): `/` for `*.github.io`, `/<repo>/` otherwise. Never hardcode a base; use `import.meta.env.BASE_URL` (see `dictUrlFor`).
 
-Games leave and enter the app as text (`ExportSheet`, `ImportSheet`, `state/importText.ts`). The import must go on reading everything that the app has ever written: the text format, the JSON of older versions and the file of "Download my data".
+Games leave and enter the app as text (`ExportSheet`, `ImportSheet`, `state/importText.ts`), or inside a link (`#/load/<text>`, `state/link.ts`; a link may only open a game, never restore other data). The import must go on reading everything that the app has ever written: the text format, the JSON of older versions and the file of "Download my data".
 
 The command-line tools in `*/bin` and `*/tools` share `solver-core/bin/cli.ts`: it checks all options before anything runs, and `replaceFile` never leaves half a file.
 

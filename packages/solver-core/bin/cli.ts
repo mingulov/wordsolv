@@ -61,10 +61,11 @@ export function gameKind(v: { lang: string; len: string; boards: string }): Kind
 
 /** The kind of game in one word: `ru-5x4`. */
 export function parseKind(option: string, text: string): Kind {
-  const m = /^(en|ru)-([4-8])x(\d{1,2})$/.exec(text)
+  const m = /^(en|ru)-(\d{1,2})x(\d{1,2})$/.exec(text)
   const boards = Number(m?.[3])
-  if (!m || boards < 1 || boards > MAX_BOARDS) stop(`--${option} must look like ru-5x4 (en or ru, 4-8 letters, 1-${MAX_BOARDS} boards), got "${text}"`)
-  return { lang: m[1] as Language, len: Number(m[2]), boards }
+  const len = Number(m?.[2])
+  if (!m || !(WORD_LENGTHS as readonly number[]).includes(len) || boards < 1 || boards > MAX_BOARDS) stop(`--${option} must look like ru-5x4 (en or ru, ${WORD_LENGTHS[0]}-${WORD_LENGTHS.at(-1)} letters, 1-${MAX_BOARDS} boards), got "${text}"`)
+  return { lang: m[1] as Language, len, boards }
 }
 
 /** Write a file completely or not at all: a full disk or Ctrl+C must not leave half of it. */

@@ -39,7 +39,7 @@ it('still reads files that name a solver mode', () => {
 })
 
 it('brings back everything from "Download my data", without losing newer games', () => {
-  const [a, b] = [newSession('ru', 5, 4), newSession('en', 5, 1)]
+  const [a, b] = [newSession({ language: 'ru', wordLength: 5, boardCount: 4 }), newSession({ language: 'en', wordLength: 5, boardCount: 1 })]
   saveSession({ ...a, updatedAt: 100 })
   saveSession({ ...b, updatedAt: 100 })
   saveSettings({ ...loadSettings(), openings: { 'ru-5': ['салон'] } })
@@ -70,5 +70,5 @@ it('explains in the language of the user what is wrong, and where', () => {
 it('works on a page that was opened over plain http', () => {
   vi.stubGlobal('crypto', { getRandomValues: <T extends Uint8Array>(a: T): T => a.fill(7) }) // randomUUID exists only over https
   expect(imported(serializeGameFile(game)).id).toMatch(/^[0-9a-f-]{8,}$/)
-  expect(newSession('ru', 5, 4).id).toMatch(/^[0-9a-f-]{8,}$/)
+  expect(newSession({ language: 'ru', wordLength: 5, boardCount: 4 }).id).toMatch(/^[0-9a-f-]{8,}$/)
 })

@@ -17,6 +17,21 @@ The solver plays both sides: random answers from the likely answers of the dicti
 The lost game (answers жинка, курка, силка, виток) had seven words of the form «..нка / ..шка / ..зка» left on one board; the
 solver played the best possible line and was unlucky. On other samples «терка» won 1100 of 1100 games.
 
+Rarer kinds of game, one seed each (`--seed 7`):
+
+| game | games | won | average guesses |
+|---|---|---|---|
+| en, 5 letters, 1 board, hard mode (`--hard`) | 1000 | 995 | 3.702 |
+| ru, 5 letters, 1 board, hard mode | 1000 | 989 | 3.689 |
+| ru, 5 letters, 4 boards that open one after another, 10 guesses (`--one-by-one --max 10`) | 150 | 149 | 7.617 |
+| the same with 9 guesses | 150 | 144 | 7.514 |
+| ru, 9 letters, 4 boards | 100 | 100 | 5.620 |
+| en, 11 letters, 4 boards | 50 | 50 | 5.040 |
+| ru, 5 letters, 16 and 32 boards | 4 each | 3 each | 20 and 36 |
+
+In hard mode the lost games are those with too many words that differ in one letter. With 32 boards one move takes about a
+second.
+
 To repeat it, run several seeds at the same time; one process needs about 0.4 s per game:
 
 ```bash
@@ -45,6 +60,9 @@ Slowest of 12 games on a desktop computer, in milliseconds, with the book for th
 
 Values around 1500 are searches for the best endgame that ran into their time limit; that is rare. Without the book, the
 first move takes seconds.
+
+The second move has no book: for 7 to 11 letters it takes 10 to 500 ms, and the few slower ones are endgame searches, which a
+book would not replace.
 
 ## Regression check
 

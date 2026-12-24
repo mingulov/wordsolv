@@ -54,10 +54,10 @@ export default defineConfig({
       workbox: {
         globIgnores: ['preview.png', 'sw-extra.js'], // for other sites; loaded by the service worker itself
         importScripts: ['sw-extra.js'],
-        // All dictionaries, so every kind of game works offline after the first visit.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', 'licenses.txt', 'dict/*.txt', 'dict/*-5.m0.bin'],
-        // The first move of the other word lengths: two thirds of the download, and it only saves time (some seconds).
-        runtimeCaching: [{ urlPattern: /\/dict\/.*\.m0\.bin$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'first-moves' } }],
+        // The dictionaries for 4 to 8 letters, so that these games work offline after the first visit.
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', 'licenses.txt', 'dict/*-[4-8].txt', 'dict/*-5.m0.bin'],
+        // Kept after the first use: dictionaries for longer words, and the first moves, which only save some seconds.
+        runtimeCaching: [{ urlPattern: /\/dict\/.*\.(txt|m0\.bin)$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'first-moves' } }],
       },
     }),
   ],

@@ -11,6 +11,10 @@ export interface GameState {
   wordLength: number
   boardCount: number
   maxGuesses: number
+  /** Hard mode, only with one board: a word has to use all hints so far (`keepsHints`). */
+  hard?: boolean
+  /** Only in a game whose boards open one after another: how many are open. The colours of the others are not known. */
+  open?: number
   guesses: string[]
   boards: BoardState[]
 }
@@ -72,16 +76,25 @@ export function defaultMaxGuesses(boardCount: number): number {
   return boardCount === 1 ? 6 : boardCount + 5
 }
 
-export function newGame(language: Language, wordLength: number, boardCount: number, maxGuesses?: number): GameState {
+export function newGame(language: Language, wordLength: number, boardCount: number, maxGuesses?: number, hard = false): GameState {
   return {
     schemaVersion: 1,
     language,
     wordLength,
     boardCount,
     maxGuesses: maxGuesses ?? defaultMaxGuesses(boardCount),
+    ...(hard && boardCount === 1 && { hard }),
     guesses: [],
     boards: Array.from({ length: boardCount }, () => ({ feedback: [] })),
   }
+}
+
+/** The part of a game that advice can be about: the open boards, and the guesses left for them if every other one takes one. */
+export function openPart(state: GameState): GameState {
+  const { open = state.boardCount, ...rest } = state
+  if (open === state.boardCount) return state.open === undefined ? state : rest
+  const maxGuesses = Math.max(state.guesses.length + 1, state.maxGuesses - (state.boardCount - open))
+  return { ...rest, boardCount: open, boards: state.boards.slice(0, open), maxGuesses }
 }
 
 export function solvedWordOf(state: GameState, board: number): string | null {
@@ -95,8 +108,8 @@ export function serializeGameState(state: GameState): string {
 }
 
 /** The kinds of game that dictionaries, files and saved games may have. */
-export const WORD_LENGTHS = [4, 5, 6, 7, 8] as const
-export const MAX_BOARDS = 16
+export const WORD_LENGTHS = [4, 5, 6, 7, 8, 9, 10, 11] as const
+export const MAX_BOARDS = 32
 
 /** Reads a saved game and refuses everything that the rest of the engine could not work with. */
 export function parseGameState(json: string): GameState {
@@ -111,6 +124,8 @@ export function parseGameState(json: string): GameState {
   check(Array.isArray(o.boards) && o.boards.length === o.boardCount && o.boardCount >= 1 && o.boardCount <= MAX_BOARDS, 'boards')
   check((WORD_LENGTHS as readonly number[]).includes(o.wordLength), 'wordLength')
   check(typeof o.maxGuesses === 'number', 'maxGuesses')
+  check(o.open === undefined || (Number.isInteger(o.open) && o.open >= 1 && o.open <= o.boardCount), 'open')
+  check(o.hard === undefined || typeof o.hard === 'boolean', 'hard')
   const isWord = (g: unknown): boolean => typeof g === 'string' && g.length === o.wordLength && normalizeWord(o.language, g) === g
   check(Array.isArray(o.guesses) && o.guesses.every(isWord), 'guesses')
   const isPattern = (f: unknown): boolean => Number.isInteger(f) && (f as number) >= 0 && (f as number) <= allGreen(o.wordLength)

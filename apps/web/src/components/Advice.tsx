@@ -12,6 +12,8 @@ interface Props {
   /** The user's own first words, if they can be entered now. */
   openings: string[]
   progress: string | null
+  /** A practice game: the advice waits until it is asked for. */
+  onReveal?: () => void
   onPick: (words: string[]) => void
 }
 
@@ -23,14 +25,16 @@ function reasonText(s: Suggestion, reply: Reply, { t }: I18n): string {
 }
 
 /** The best word with its reason, and other good words. A tap enters a word. */
-export function Advice({ reply, current, played, openings, progress, onPick }: Props): JSX.Element {
+export function Advice({ reply, current, played, openings, progress, onReveal, onPick }: Props): JSX.Element {
   const i18n = useI18n()
   const { t } = i18n
   const words = reply ? usefulSuggestions(reply, played) : []
   const [best, ...others] = words
   return (
     <section className={`advice${current ? '' : ' old'}`} data-testid="suggestions" aria-live="polite" aria-busy={!current}>
-      {best && reply ? (
+      {onReveal ? (
+        <button className="best" data-testid="hint" onClick={onReveal}><b>{t('advice.hint')}</b><small>{t('advice.hintText')}</small></button>
+      ) : best && reply ? (
         <button className="best" data-testid="suggestion-0" disabled={!current} onClick={() => onPick([best.word])}>
           <b>{best.word}</b>
           <small>
@@ -47,7 +51,7 @@ export function Advice({ reply, current, played, openings, progress, onPick }: P
             <small>{openings.join(', ')}</small>
           </button>
         )}
-        {others.map((s, i) => (
+        {!onReveal && others.map((s, i) => (
           <button key={s.word} data-testid={`suggestion-${i + 1}`} disabled={!current} className={s.isCandidateFor.length > 0 ? 'hit' : ''} onClick={() => onPick([s.word])}>
             {s.word}
           </button>

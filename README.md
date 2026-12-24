@@ -6,7 +6,8 @@ your usual app and mark the words and colours here, or upload a screenshot.
 **Open it: <https://mingulov.github.io/wordsolv/>.** It works on a phone and on a computer, without an account, and after the
 first visit also without internet. Games and pictures never leave your device.
 
-English and Russian, 4 to 8 letters, 1 to 16 boards. Made above all for «Квордли» (Russian, 5 letters, 4 boards): in 1000
+English and Russian, 4 to 11 letters, 1 to 32 boards, also in hard mode or with boards that open one after another. Without
+another game at hand, the app can choose the words itself for practice. Made above all for «Квордли» (Russian, 5 letters, 4 boards): in 1000
 simulated games it won 999, with 7.2 guesses of 9 on average ([all measurements](packages/solver-core/BENCHMARKS.md)).
 
 ## Как пользоваться
@@ -23,7 +24,10 @@ simulated games it won 999, with 7.2 guesses of 9 on average ([all measurements]
 6. Для Contexto вводите слово и номер, который назвала игра, или вставьте всю страницу игры целиком.
 
 Игры сохраняются сами. «Сохранить текстом» в меню игры и «Загрузить сохранённую игру» на первой странице переносят игру на
-другое устройство.
+другое устройство; там же можно отправить ссылку, которая сразу откроет игру.
+
+В «Другой игре» есть слова из 4–11 букв, до 32 полей, сложный режим, поля, которые открываются по очереди, и тренировка: в
+ней слова загадывает само приложение, а совет показывает, только если попросить.
 
 ## How to use it
 

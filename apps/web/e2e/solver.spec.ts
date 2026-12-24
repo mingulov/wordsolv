@@ -95,9 +95,60 @@ test('a contradiction leads to the wrong tile', async ({ page }) => {
   await expect(page.getByTestId('suggestion-0')).toBeEnabled({ timeout: 30_000 })
 })
 
+test('a link opens the game on another device', async ({ page, browser }) => {
+  await page.goto('./')
+  await page.getByTestId('start-ru-5x4').click()
+  await enter(page, 'терка')
+  await page.getByTestId('tile-0-0-1').click()
+  await page.getByTestId('colouring-done').click()
+  await page.getByTestId('game-menu').click()
+  await page.getByTestId('export-open').click()
+  // This browser has no "Share", so the link is copied.
+  await page.evaluate(() => {
+    delete (Navigator.prototype as { share?: unknown }).share
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text: string) => { document.title = text } } })
+  })
+  await page.getByTestId('export-link').click()
+  await expect(page).toHaveTitle(/#\/load\//)
+  const other = await (await browser.newContext({ locale: 'ru-RU' })).newPage()
+  const link = await page.title()
+  await other.goto(link)
+  await expect(other.getByTestId('row-0-0')).toHaveAttribute('aria-label', /е — есть, но в другом месте/)
+  await expect(other).toHaveURL(/#\/game\//)
+  // A second page, because only a change of the address loads nothing again.
+  const cut = await other.context().newPage()
+  await cut.goto(link.slice(0, link.indexOf('#') + 12))
+  await expect(cut.getByRole('status')).toContainText('нет целой игры')
+})
+
+test('boards that open one after another, and a practice game', async ({ page }) => {
+  await page.goto('./')
+  await page.getByTestId('setup-other').locator('summary').click()
+  await page.getByTestId('boards').selectOption('2')
+  await page.getByTestId('one-by-one').check()
+  await page.getByTestId('setup-new-game').click()
+  await enter(page, 'терка')
+  await expect(page.getByTestId('tile-1-0-0')).toHaveCount(0)
+  for (let pos = 0; pos < 5; pos++) await page.getByTestId(`tile-0-0-${pos}`).click({ clickCount: 2 })
+  await page.getByTestId('colouring-done').click()
+  await expect(page.getByTestId('paint')).toContainText('Открылось поле 2')
+  await page.getByTestId('colouring-done').click()
+  await expect(page.getByTestId('suggestion-0')).toBeEnabled({ timeout: 30_000 })
+
+  await page.goto('./')
+  await page.getByTestId('setup-other').locator('summary').click()
+  await page.getByTestId('boards').selectOption('1')
+  for (const option of ['hard', 'practice']) await page.getByTestId(option).check()
+  await page.getByTestId('setup-new-game').click()
+  await enter(page, 'терка')
+  await expect(page.getByTestId('row-0-0')).toBeVisible()
+  await page.getByTestId('hint').click()
+  await expect(page.getByTestId('suggestion-0')).toBeEnabled({ timeout: 30_000 })
+})
+
 for (const [name, width, height, boards] of [
   ['a usual phone', 390, 844, 4], ['a small phone', 360, 640, 4], ['a very small phone', 320, 568, 4],
-  ['a phone on its side', 844, 390, 4], ['many boards', 360, 640, 16], ['one board', 360, 640, 1],
+  ['a phone on its side', 844, 390, 4], ['many boards', 360, 640, 16], ['very many boards', 360, 640, 32], ['one board', 360, 640, 1],
 ] as const)
   test(`${name}: the game fits on the screen, also with eight words`, async ({ page }) => {
     await page.setViewportSize({ width, height })

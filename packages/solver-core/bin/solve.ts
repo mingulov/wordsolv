@@ -6,7 +6,7 @@ import { parseDictAsset, type Dictionary } from '../src/dictionary'
 import { findContradictions, gameFileTemplate, hasGuessLines, parseGameFile, unknownWords } from '../src/gamefile'
 import { allGreen } from '../src/pattern'
 import { suggest } from '../src/solver'
-import { defaultOptions, type Language } from '../src/types'
+import { defaultOptions, openPart, type Language } from '../src/types'
 import { rateGuesses } from '../src/rate'
 import { suggestRepairs } from '../src/repair'
 import { parseKind, readCommand, replaceFile } from './cli'
@@ -88,7 +88,8 @@ function renderCell(word: string, pattern: number): string {
 
 /** False if the file contradicts itself. */
 function run(): boolean {
-  const { state, guessLines, warnings } = parseGameFile(readFileSync(file === '-' ? 0 : file, 'utf8'))
+  const { state: game, guessLines, warnings } = parseGameFile(readFileSync(file === '-' ? 0 : file, 'utf8'))
+  const state = openPart(game)
   const dict = loadDict(state.language, state.wordLength)
   const key = `${state.language}-${state.wordLength}`
   const opts = defaultOptions()
@@ -99,8 +100,8 @@ function run(): boolean {
     const cells = state.boards.map((b) => renderCell(state.guesses[g], b.feedback[g]))
     console.log(`  ${String(g + 1).padStart(2)}. ${cells.join('   ')}`)
   }
-  const left = state.maxGuesses - state.guesses.length
-  console.log(`\nguesses: ${state.guesses.length} of ${state.maxGuesses} used`)
+  const left = game.maxGuesses - state.guesses.length
+  console.log(`\nguesses: ${state.guesses.length} of ${game.maxGuesses} used`)
   for (const w of warnings) console.log(`warning: ${w}`)
   for (const w of unknownWords(state, dict))
     console.log(`warning: "${w}" is not in the ${state.language}-${state.wordLength} dictionary`)
@@ -142,6 +143,10 @@ function run(): boolean {
   }
 
   const unsolved = result.boards.filter((b) => b.solvedWord === null).length
+  if (unsolved === 0 && state.boardCount < game.boardCount) {
+    console.log(C.bold(`\nboard ${state.boardCount} is solved: write "open ${state.boardCount + 1}" in the file and add the colors of the next board`))
+    return true
+  }
   if (unsolved === 0) {
     console.log(C.bold(`\nsolved all ${state.boardCount} board(s) in ${state.guesses.length} guesses 🎉`))
     return true

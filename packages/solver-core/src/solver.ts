@@ -2,6 +2,7 @@ import type { OpeningBook } from './book'
 import { type Dictionary } from './dictionary'
 import { endgameSearch } from './endgame'
 import { boardCandidatesOf, suggestEntropy, type BoardCandidates } from './entropy'
+import { allowedIn } from './filter'
 import openersJson from './openers.json' with { type: 'json' }
 import { defaultOptions, type GameState, type SolveResult, type SolverOptions, type Suggestion } from './types'
 
@@ -27,6 +28,7 @@ export function exactBest(
   guessesLeft: number,
   dict: Dictionary,
   opts: SolverOptions,
+  allowed: ((word: string) => boolean) | null = null,
 ): { word: string; winProb: number } | null {
   if (guessesLeft === 1) return null // the ordinary score is exact then, and it knows which words are common
   const active = boards.filter((bc) => bc.solvedWord === null)
@@ -35,7 +37,7 @@ export function exactBest(
     joint *= Math.max(1, bc.candidates.length)
     if (joint > opts.endgameJointLimit) return null
   }
-  return endgameSearch(active.map((bc) => bc.candidates), guessesLeft, dict, opts)
+  return endgameSearch(active.map((bc) => bc.candidates), guessesLeft, dict, opts, allowed)
 }
 
 export function suggest(
@@ -72,7 +74,7 @@ export function suggest(
   }
 
   // Phase 2: exact endgame when the joint space is small enough.
-  const eg = exactBest(boards, state.maxGuesses - state.guesses.length, dict, opts)
+  const eg = exactBest(boards, state.maxGuesses - state.guesses.length, dict, opts, allowedIn(state))
   if (eg) {
     const rest = suggestEntropy(state, dict, opts, book).filter((s) => s.word !== eg.word)
     const top: Suggestion = {

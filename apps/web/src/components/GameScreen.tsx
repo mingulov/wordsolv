@@ -1,15 +1,15 @@
 import type { JSX } from 'react'
-import { useEffect, useReducer, useRef, useState } from 'react'
-import { normalizeWord, solvedWordOf } from '@wordsolv/solver-core'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { normalizeWord, openPart, solvedWordOf } from '@wordsolv/solver-core'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
-import { gameName } from '../state/gameName'
+import { gameName, kindKey } from '../state/gameName'
 import { gameReducer, MAX_GUESSES, rowToColour, solveRowOf, type GameUIState } from '../state/gameReducer'
 import { certainColours, deadLetters } from '../state/position'
 import { canPastePicture, pastePictures, usePastedPictures } from '../state/pictures'
-import { loadSession, saveSession } from '../state/sessionStore'
+import { loadSession, saveSession, startGame } from '../state/sessionStore'
 import { openingsKey } from '../state/settingsStore'
-import type { Session } from '../state/types'
+import { kindOf, type Session } from '../state/types'
 import { useAutosave } from '../state/useAutosave'
 import { useSolver } from '../worker/useSolver'
 import { AboutDialog } from './AboutDialog'
@@ -38,13 +38,11 @@ type Dialog = 'menu' | 'quality' | 'openings' | 'export' | 'settings' | 'about' 
 interface Props {
   session: Session
   onExit: () => void
-  /** Continue with another game: an imported one. */
+  /** Continue with another game: a new one, or one from a picture. */
   onOpen: (s: Session) => void
-  /** Start a new game of the same kind. */
-  onAgain: (finished: Session) => void
 }
 
-export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Element {
+export function GameScreen({ session, onExit, onOpen }: Props): JSX.Element {
   const i18n = useI18n()
   const { t, n } = i18n
   const { settings } = useSettings()
@@ -62,19 +60,23 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
   /** The stored copy that this window knows. */
   const base = useRef(session.updatedAt)
 
-  const { state } = ui.session
+  const { state, answers } = ui.session
+  /** What advice can be about. */
+  const part = useMemo(() => openPart(state), [state])
+  /** A practice game keeps the advice to itself until this many words were played. */
+  const [hintAt, setHintAt] = useState(-1)
   const colouring = rowToColour(ui.session)
   /** The row whose colours are being set, or null. */
   const painting = colouring ?? (editing !== null && editing < state.guesses.length ? editing : null)
   // An answer can belong to an older position, for example right after Undo: never use its board data then.
-  const current = replyState === state ? reply : null
+  const current = replyState === part ? reply : null
 
-  const request = (): void => requestSuggest(state)
+  const request = (): void => requestSuggest(part)
   useEffect(() => {
-    if (painting !== null || replyState === state) return
+    if (painting !== null || replyState === part) return
     const h = setTimeout(request, state.guesses.length === 0 ? 0 : SUGGEST_DEBOUNCE_MS)
     return () => clearTimeout(h)
-  }, [state, painting, replyState, requestSuggest])
+  }, [part, painting, replyState, requestSuggest])
 
   useEffect(() => {
     const word = current?.unknownGuesses.find((w) => !unknown.current.has(w))
@@ -104,6 +106,7 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
   const left = state.maxGuesses - state.guesses.length
   const won = colouring === null && solved.every(Boolean)
   const over = colouring === null && !won && left <= 0
+  const quiet = answers !== undefined && !won && !over && hintAt !== state.guesses.length
 
   const enter = (words: string[]): void => {
     const colours = state.boards.map((_, b) => certainColours(words[0], current?.result.boards[b]?.candidates ?? []))
@@ -132,7 +135,7 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
     if (pasted.length > 0) setPictures(pasted)
     else setNotice({ text: t('read.noPicture') })
   }
-  usePastedPictures(setPictures)
+  usePastedPictures((pasted) => !answers && setPictures(pasted))
 
   /** Take over the position from a picture; it can be taken back. */
   const updateFrom = (next: Session): void => {
@@ -144,11 +147,18 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
     setNotice({ text: t('read.updated'), action: { label: t('notice.undo'), run: () => dispatch({ type: 'replace', session: { ...before, updatedAt: Date.now() } }) } })
   }
 
+  const again = (): void => {
+    const kind = kindOf(ui.session)
+    const { last } = settings
+    startGame(last && kindKey(last) === kindKey(kind) ? last : kind, onOpen, () => setNotice({ text: t('error.network') }))
+  }
+
   const conflictOf = (b: number): number | null => current?.contradictions.find((c) => c.board === b)?.guessIndex ?? null
   const boardProps = (b: number) => ({
     session: ui.session,
     board: b,
-    summary: current?.result.boards[b] ?? null,
+    summary: quiet ? null : (current?.result.boards[b] ?? null),
+    quiet,
     conflict: conflictOf(b),
     onOpen: () => setDialog({ board: b }),
     onEditRow: (row: number) => {
@@ -156,7 +166,7 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
       setEditing(row)
     },
   })
-  const openBoards = solved.flatMap((s, b) => (s ? [] : [b]))
+  const openBoards = solved.flatMap((s, b) => (s || b >= part.boardCount ? [] : [b]))
   const noWords = openBoards.filter((b) => current?.result.boards[b]?.candidatesLeft === 0)
 
   const openings = settings.openings[openingsKey(state)] ?? []
@@ -180,8 +190,11 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
           row={painting}
           repairs={current?.repairs ?? []}
           dispatch={dispatch}
-          onDone={() => (colouring !== null ? dispatch({ type: 'finishColouring' }) : setEditing(null))}
-          onCancel={colouring === null ? undefined : () => {
+          onDone={() => {
+            setEditing(null)
+            dispatch({ type: colouring !== null ? 'finishColouring' : 'finishEditing' })
+          }}
+          onCancel={colouring === null || ui.session.opening ? undefined : () => {
             if (ui.session.uncoloured === 1) setTyped(state.guesses[colouring])
             dispatch({ type: 'cancelColouring' })
           }}
@@ -191,11 +204,12 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
       return (
         <section className="result" data-testid="game-banner">
           <h2>{won ? `${t('game.victory')} ${n('n.guesses', Math.max(...state.boards.map((_, b) => solveRowOf(state, b))) + 1)}` : t('game.gameOver')}</h2>
+          {over && answers && <p>{t('game.answers', { words: answers.filter((_, b) => !solved[b]).join(', ') })}</p>}
           <div className="actions">
-            {over && state.maxGuesses < MAX_GUESSES && (
+            {over && !answers && state.maxGuesses < MAX_GUESSES && (
               <button className="btn" data-testid="add-guess" onClick={() => dispatch({ type: 'addGuess' })}>{t('game.oneMore')}</button>
             )}
-            <button className="btn primary" data-testid="game-again" onClick={() => onAgain(ui.session)}>{t('game.again')}</button>
+            <button className="btn primary" data-testid="game-again" onClick={again}>{t('game.again')}</button>
           </div>
         </section>
       )
@@ -213,6 +227,7 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
             current={current !== null}
             played={state.guesses}
             openings={canOpen}
+            onReveal={quiet ? () => setHintAt(state.guesses.length) : undefined}
             progress={progress === 'loading-dictionary' ? t('game.loading') : null}
             onPick={enter}
           />
@@ -221,11 +236,11 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
           language={state.language}
           length={state.wordLength}
           value={typed}
-          dead={deadLetters(state)}
+          dead={deadLetters(part)}
           onChange={setTyped}
           onEnter={submit}
         >
-          <FileButton className="btn square" label={t('read.title')} testId="picture" onFiles={setPictures}><Icon name="camera" /></FileButton>
+          {!answers && <FileButton className="btn square" label={t('read.title')} testId="picture" onFiles={setPictures}><Icon name="camera" /></FileButton>}
         </Entry>
       </>
     )
@@ -265,7 +280,7 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
       {dialog === 'menu' && (
         <Sheet title={gameName(state, i18n)} onClose={() => setDialog(null)}>
           <ul className="menu">
-            {canPastePicture() && <li><button data-testid="menu-paste" onClick={() => void paste()}>{t('read.paste')}</button></li>}
+            {canPastePicture() && !answers && <li><button data-testid="menu-paste" onClick={() => void paste()}>{t('read.paste')}</button></li>}
             {menuItem('quality', t('quality.title'), 'menu-quality')}
             {menuItem('openings', t('openings.title'), 'menu-openings')}
             {menuItem('export', t('export.title'), 'export-open')}

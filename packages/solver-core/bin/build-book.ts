@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { serializeMove0 } from '../src/book'
 import { parseDictAsset } from '../src/dictionary'
 import { entropyOf, weightsFor } from '../src/entropy'
+import { WORD_LENGTHS } from '../src/types'
 import { oneOf, readCommand, replaceFile } from './cli'
 
-const ALL = ['ru-4', 'ru-5', 'ru-6', 'ru-7', 'ru-8', 'en-4', 'en-5', 'en-6', 'en-7', 'en-8']
+const ALL = ['ru', 'en'].flatMap((lang) => WORD_LENGTHS.map((len) => `${lang}-${len}`))
 
 const { values } = readCommand('build-book [--config all | ru-5 | ...]', { config: { type: 'string', default: 'all' } })
 const config = oneOf('config', values.config, ['all', ...ALL])

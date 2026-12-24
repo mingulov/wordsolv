@@ -48,7 +48,7 @@ describe.concurrent('solve', () => {
   })
   it.each([
     ['no file', [], /usage: solve/], ['an unknown option', ['new.txt', '--top', '3'], /--top/], ['two files', ['a.txt', 'b.txt'], /b\.txt/],
-    ['a missing file', ['nothing.txt'], /nothing\.txt.*--init/s], ['a wrong kind of game', ['x.txt', '--init', 'ru-9x4'], /ru-9x4/],
+    ['a missing file', ['nothing.txt'], /nothing\.txt.*--init/s], ['a wrong kind of game', ['x.txt', '--init', 'ru-12x4'], /ru-12x4/],
     ['a missing folder', ['no/such/x.txt', '--init', 'ru-5x4'], /no\/such/],
   ])('explains %s in a few lines', async (_, args, message) => {
     const { code, err } = await run('solve.ts', args)
@@ -67,7 +67,7 @@ describe.concurrent('bench and the build scripts check their options before they
     expect(await run('simulate.ts', ['--lang=ru', '--len=4', '--boards=1', '--games=2', '--seed=1'])).toMatchObject({ code: 0, out: expect.stringContaining('games=2 seed=1') })
   })
   it.each([
-    ['simulate.ts', ['--games', '0'], /--games/], ['simulate.ts', ['--lang', 'de'], /--lang.*en or ru/], ['simulate.ts', ['--boards', '17'], /--boards.*1.*16/],
+    ['simulate.ts', ['--games', '0'], /--games/], ['simulate.ts', ['--lang', 'de'], /--lang.*en or ru/], ['simulate.ts', ['--boards', '33'], /--boards.*1.*32/],
     ['build-openers.ts', ['--games', 'abc'], /--games/], ['build-openers.ts', ['--config', 'ru-5'], /--config/], ['build-book.ts', ['--config', 'xx'], /--config/],
     ['calibrate-endgame.ts', ['--positions', 'none'], /--positions/],
   ])('%s %s', async (tool, args, message) => {

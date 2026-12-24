@@ -12,6 +12,10 @@ export interface Session {
   recheck?: Record<number, number[]>
   /** board → row → colours hidden by an earlier all-green row; they return if that row changes */
   covered?: Record<number, Record<number, number>>
+  /** A practice game: the words that this app has chosen. */
+  answers?: string[]
+  /** The next board has just opened, so all words get their colours on it. */
+  opening?: boolean
 }
 
 export interface GameKind {
@@ -20,6 +24,18 @@ export interface GameKind {
   boardCount: number
   /** Only if it differs from the usual number. */
   maxGuesses?: number
+  /** Only with one board. */
+  hard?: boolean
+  /** Only with several boards: they open one after another. */
+  oneByOne?: boolean
+  /** This app chooses the words. */
+  practice?: boolean
+}
+
+/** What a new game has to be like to be of the same kind. */
+export function kindOf({ state, answers }: Session): GameKind {
+  const { language, wordLength, boardCount, hard, open } = state
+  return { language, wordLength, boardCount, ...(hard && { hard }), ...(open && { oneByOne: true }), ...(answers && { practice: true }) }
 }
 
 export interface Settings {
@@ -32,11 +48,11 @@ export interface Settings {
   last?: GameKind
 }
 
-export function dictUrlFor(state: GameState): string {
+export function dictUrlFor(state: Pick<GameState, 'language' | 'wordLength'>): string {
   return `${import.meta.env.BASE_URL}dict/${state.language}-${state.wordLength}.txt`
 }
 
-export function m0UrlFor(state: GameState): string {
+export function m0UrlFor(state: Pick<GameState, 'language' | 'wordLength'>): string {
   return `${import.meta.env.BASE_URL}dict/${state.language}-${state.wordLength}.m0.bin`
 }
 

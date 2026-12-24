@@ -1,7 +1,7 @@
-import { newGame, parseGameState, serializeGameState, type Language } from '@wordsolv/solver-core'
+import { defaultMaxGuesses, mulberry32, newGame, parseDictAsset, parseGameState, pickDistinct, serializeGameState } from '@wordsolv/solver-core'
 import { MAX_GUESSES } from './gameReducer'
 import { read, setAside, write, type SaveResult } from './storage'
-import type { Session } from './types'
+import { dictUrlFor, type GameKind, type Session } from './types'
 
 const KEY = 'wordsolv:sessions'
 
@@ -49,7 +49,7 @@ export function parseEntry(entry: unknown): Session | 'newer' | 'damaged' {
   try {
     if (!isObject(entry) || typeof entry.id !== 'string' || typeof entry.state !== 'string') return 'damaged'
     if (JSON.parse(entry.state).schemaVersion > 1) return 'newer'
-    const { recheck, covered, uncoloured, ...rest } = entry as unknown as StoredSession
+    const { recheck, covered, uncoloured, answers, ...rest } = entry as unknown as StoredSession
     const state = parseGameState(rest.state)
     const played = state.guesses.length
     state.maxGuesses = Math.max(played, 1, Math.min(MAX_GUESSES, Math.round(state.maxGuesses)))
@@ -57,6 +57,7 @@ export function parseEntry(entry: unknown): Session | 'newer' | 'damaged' {
     if (Number.isInteger(uncoloured) && uncoloured! > 0 && uncoloured! <= played) session.uncoloured = uncoloured
     if (isObject(recheck) && Object.values(recheck).every(Array.isArray)) session.recheck = recheck
     if (isObject(covered) && Object.values(covered).every(isObject)) session.covered = covered
+    if (Array.isArray(answers) && answers.length === state.boardCount && answers.every((w) => typeof w === 'string' && w.length === state.wordLength)) session.answers = answers
     return session
   } catch {
     return 'damaged'
@@ -120,17 +121,35 @@ export function newId(): string {
   return crypto.randomUUID?.() ?? Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
 }
 
-export function newSession(
-  language: Language,
-  wordLength: number,
-  boardCount: number,
-  maxGuesses?: number,
-): Session {
-  const state = newGame(language, wordLength, boardCount, maxGuesses)
+/** Boards that open one after another are harder: the games of this kind allow one guess more. */
+export const usualGuesses = ({ boardCount, oneByOne }: Pick<GameKind, 'boardCount' | 'oneByOne'>): number =>
+  defaultMaxGuesses(boardCount) + (oneByOne && boardCount > 1 ? 1 : 0)
+
+/** `answers`: only for a practice game. */
+export function newSession(kind: GameKind, answers?: string[]): Session {
+  const { language, wordLength, boardCount } = kind
+  const state = newGame(language, wordLength, boardCount, kind.maxGuesses ?? usualGuesses(kind), kind.hard)
+  if (kind.oneByOne && boardCount > 1) state.open = 1
   return {
     id: newId(),
     name: `${language.toUpperCase()} ${wordLength}×${boardCount} — ${new Date().toLocaleDateString()}`,
     state,
     updatedAt: Date.now(),
+    ...(answers && { answers }),
   }
+}
+
+/** Words for a practice game: only frequent ones, because nobody enjoys guessing rare words. */
+async function chooseAnswers(kind: GameKind): Promise<string[]> {
+  const res = await fetch(dictUrlFor(kind))
+  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+  const dict = parseDictAsset(await res.text())
+  const [seed] = crypto.getRandomValues(new Uint32Array(1))
+  return pickDistinct(mulberry32(seed), kind.boardCount, Math.min(1500, dict.t1Count)).map((i) => dict.words[i])
+}
+
+/** `onFail`: a practice game cannot start without its dictionary. */
+export function startGame(kind: GameKind, onStart: (session: Session) => void, onFail: () => void): void {
+  if (kind.practice) chooseAnswers(kind).then((answers) => onStart(newSession(kind, answers)), onFail)
+  else onStart(newSession(kind))
 }
