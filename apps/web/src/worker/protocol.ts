@@ -7,6 +7,8 @@ export interface SuggestRequest {
   /** See `withOwnWords`. */
   refused: string[]
   learned: string[]
+  /** See `SolverOptions`. */
+  firstWord?: string
   dictUrl: string
   m0Url: string
 }

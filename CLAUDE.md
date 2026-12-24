@@ -41,7 +41,7 @@ Core data model:
 - **GameState** (`types.ts`) — `guesses: string[]` shared across boards, plus per-board `feedback: Pattern[]` that must stay exactly the same length as `guesses`. `parseGameState` enforces that invariant; several call sites assume it. Optional: `hard` (one board; `allowedIn` in `filter.ts` limits the words) and `open` (boards that open one after another: the feedback of closed boards is unknown and stored as 0, so advice must always get `openPart(state)`).
 
 `suggest()` (`solver.ts`) picks a guess in three phases, in order:
-1. **opener** — replay `src/openers.json[<lang>-<len>x<boards>]` while the game has followed it exactly.
+1. **opener** — the user's own first word (`opts.firstWord`), or else replay `src/openers.json[<lang>-<len>x<boards>]` while the game has followed it exactly. The review of the moves (`rate.ts`) never uses `firstWord`: it compares with our own best word.
 2. **endgame** — when the joint candidate product across unsolved boards fits `opts.endgameJointLimit`, `endgameSearch` does an exact memoized search: win probability first, expected guesses second, and the expected number of solved boards when the game can't be won any more. It returns `null` when it runs out of nodes or time and falls through.
 3. **entropy** — `suggestEntropy` scores every word by weighted Shannon entropy across all unsolved boards × an urgency factor, plus a solve bonus. On the last guess only the chance to be an answer counts.
 

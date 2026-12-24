@@ -77,6 +77,7 @@ export const en = {
   'notice.undo': 'Undo',
   // advice
   'advice.opening': 'a good first word',
+  'advice.own': 'your first word',
   'advice.narrow': 'narrows it down best',
   'advice.answer': 'the answer',
   'advice.answerOn': 'the answer on board {boards}',
@@ -133,7 +134,7 @@ export const en = {
   // the user's own words
   'words.title': 'My words',
   'words.openings': 'First words',
-  'words.openingsHint': 'One button at the start of a game enters them all.',
+  'words.openingsHint': 'The app suggests the first one at the start of a game; the “My words” button enters them all.',
   'words.refused': 'The game refuses them',
   'words.refusedHint': 'These words are not suggested any more.',
   'words.learned': 'Answers that were missing in the dictionary',

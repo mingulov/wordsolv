@@ -145,6 +145,20 @@ it('enters my first words at once and asks for the colours one after another', (
   expect(screen.queryByTestId('my-openings')).toBeNull()
 })
 
+it('advises my own first word, and does not show it twice if it is the only one', async () => {
+  const mine = { result: { suggestions: [{ word: 'slate', score: 0, source: 'own' as const, isCandidateFor: [0] }], boards: [summary(['slate', 'moist'])] } }
+  const { unmount } = renderGame(gameWith([]), undefined, undefined, { openings: { 'en-5': ['slate', 'crony'] } })
+  await answer(mine)
+  expect(posted().at(-1)).toMatchObject({ firstWord: 'slate' })
+  expect(screen.getByTestId('suggestion-0').textContent).toBe(`slate${en['advice.own']}`)
+  expect(screen.getByTestId('my-openings').textContent).toContain('slate, crony')
+  unmount()
+  FakeWorker.instances = []
+  renderGame(gameWith([]), undefined, undefined, { openings: { 'en-5': ['slate'] } })
+  await answer(mine)
+  expect(screen.queryByTestId('my-openings')).toBeNull()
+})
+
 it('changes my first words, and refuses words of another length', () => {
   const update = vi.fn()
   renderGame(gameWith([]), update)

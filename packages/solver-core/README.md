@@ -17,7 +17,7 @@ suggest(game, dict).suggestions[0]     // { word, score, source, isCandidateFor 
 ## Main functions
 
 - **`suggest(state, dict, opts?, book?) → SolveResult`** — ranked `suggestions`, each with its `source` (`opener`,
-  `endgame` or `entropy`) and the boards where it can still be the answer, and for every board the words that are still
+  `own`, `endgame` or `entropy`) and the boards where it can still be the answer, and for every board the words that are still
   possible. `book` (see below) only makes the first move fast.
 - **`newGame(language, wordLength, boardCount, maxGuesses?)`**, **`serializeGameState`**, **`parseGameState`** — a game and
   its saved form. The parser throws on anything inconsistent. Every board has exactly one colour pattern per guess.
@@ -35,7 +35,7 @@ suggest(game, dict).suggestions[0]     // { word, score, source, isCandidateFor 
 ## How it chooses
 
 1. **Opener.** The first word is fixed for the four most common games (`src/openers.json`), chosen by simulation. It
-   changes only if another word is clearly better.
+   changes only if another word is clearly better. `opts.firstWord` puts a word of the user in its place.
 2. **Endgame.** When at most `endgameJointLimit` (100) combinations of answers are left on all open boards,
    `endgameSearch` looks at all of them: first the highest chance to win, then the fewest guesses. If there are more open
    boards than guesses, it solves as many boards as possible. It gives up after `endgameNodeBudget` steps or

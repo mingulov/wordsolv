@@ -50,7 +50,14 @@ it('uses the opener as the row-0 comparison for configured games', () => {
   const r = rateGuesses(state, dict, opts)
   expect(r[0].bestFrom).toBe('opener')
   expect(r[0].bestWord).toBe(seq[0])
-  expect(r[0].bestScore).toBeNull()
+  // Other first words are as good as ours, so the review has to be able to say so.
+  const part = (first: string): number => {
+    const [rating] = rateGuesses(withGuess(newGame('ru', 5, 1), first, [0]), dict, opts)
+    return rating.score / rating.bestScore!
+  }
+  expect(part(seq[0])).toBe(1)
+  expect(part('парок')).toBeGreaterThan(0.95)
+  expect(part('ыыыыы')).toBeLessThan(0.5)
 })
 
 it('stops rating at the first contradicted prefix', () => {

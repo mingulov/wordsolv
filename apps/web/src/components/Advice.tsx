@@ -19,7 +19,7 @@ interface Props {
 
 function reasonText(s: Suggestion, reply: Reply, { t }: I18n): string {
   const reason = reasonFor(s, reply)
-  if (reason.kind !== 'answer') return t(reason.kind === 'opening' ? 'advice.opening' : 'advice.narrow')
+  if (reason.kind !== 'answer') return t(`advice.${reason.kind}`)
   if (reply.result.boards.length === 1) return t(reason.sure ? 'advice.answer' : 'advice.maybe')
   return t(reason.sure ? 'advice.answerOn' : 'advice.maybeOn', { boards: reason.boards.map((b) => b + 1).join(', ') })
 }
@@ -45,7 +45,7 @@ export function Advice({ reply, current, played, openings, progress, onReveal, o
         <p className="waiting">{progress ?? t('game.thinking')}</p>
       )}
       <div className="others">
-        {openings.length > 0 && (
+        {openings.length > 0 && (onReveal || openings.join() !== best?.word) && (
           <button className="mine" data-testid="my-openings" onClick={() => onPick(openings)}>
             <b>{t('advice.mine')}</b>
             <small>{openings.join(', ')}</small>
