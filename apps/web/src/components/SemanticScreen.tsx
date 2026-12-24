@@ -6,6 +6,7 @@ import {
 } from '@wordsolv/semantic-core'
 import { useI18n } from '../i18n'
 import { copyText } from '../state/clipboard'
+import { VECTORS_BYTES } from '../state/semanticAssets'
 import { loadSemanticSession, mergePaste, otherWindowsGame, saveSemanticSession } from '../state/semanticSession'
 import { useAutosave } from '../state/useAutosave'
 import { useSemanticSolver } from '../worker/useSemanticSolver'
@@ -26,6 +27,7 @@ function rankOf(o: Observation): number | null {
 
 /** How far the bar of a guess reaches: numbers matter by their size, not by their difference. */
 const nearness = (rank: number | null): number => (rank === null ? 0 : Math.max(3, 100 * (1 - Math.log(rank) / Math.log(20_000))))
+const megabytes = (bytes: number): number => Math.round(bytes / 1e6)
 const heat = (rank: number | null): string => (rank === null || rank > 1500 ? 'far' : rank > 300 ? 'warm' : 'near')
 
 export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element {
@@ -42,7 +44,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   const [confirmingNew, setConfirmingNew] = useState(false)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
 
-  const { result, busy, error } = useSemanticSolver(session, SUGGEST_LIMIT)
+  const { result, busy, loaded, error, retry } = useSemanticSolver(session, SUGGEST_LIMIT)
 
   const saveStatus = useAutosave(session, {
     save: saveSemanticSession,
@@ -129,7 +131,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
         return
       }
       setFormError(null)
-      setPasteWarnings(parsed.warnings)
+      setPasteWarnings(parsed.ignored)
       const { state, added, replaced } = mergePaste(session, parsed.state)
       change(state, replaced ? t('semantic.pasteReplaced') : t('semantic.pasteMerged', { n: added }))
       setPasteText('')
@@ -179,7 +181,6 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
       </header>
 
       <StorageWarning status={saveStatus} />
-      {error && <p className="banner error" role="alert">{t('semantic.error')}</p>}
       {solved && <p className="banner good" data-testid="semantic-solved">{t('semantic.solved')}</p>}
 
       <form
@@ -215,10 +216,21 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
       {!solved && (
         <section data-testid="suggestions" aria-busy={busy}>
           <h2>{t('semantic.suggestions')}</h2>
+          {error && (
+            <div className="banner error" role="alert">
+              <p>{t(error === 'network' ? 'semantic.error' : 'error.engine')}</p>
+              <button className="btn" data-testid="semantic-retry" onClick={retry}>{t('game.retry')}</button>
+            </div>
+          )}
           {result ? (
             <p className="dim">{t(result.regime === 'explore' ? 'semantic.exploreHint' : 'semantic.exploitHint')}</p>
           ) : (
-            busy && <p className="dim">{t('semantic.loadingAssets')}</p>
+            busy && (
+              <div className="dim" role="status">
+                <p>{loaded === null ? t('game.thinking') : t('semantic.loading', { a: megabytes(loaded), b: megabytes(VECTORS_BYTES) })}</p>
+                {loaded !== null && <progress max={VECTORS_BYTES} value={loaded} data-testid="semantic-progress" />}
+              </div>
+            )
           )}
           <ul className={`chips${busy ? ' old' : ''}`}>
             {result?.suggestions.map((s) => (

@@ -3,102 +3,92 @@ import {
   RankCache, assertProbeLadderMatches, parseProbeLadder, parseProfiles, parseSuggestable, parseVectors, suggest,
   type ProviderProfile, type SuggestableMask, type VectorSet,
 } from '@wordsolv/semantic-core'
-import type { SemanticReply, SemanticRequest } from './semanticProtocol'
+import { download, DownloadError } from './download'
+import type { SemanticAssetUrls, SemanticReply, SemanticRequest } from './semanticProtocol'
 
 interface Loaded {
   vectors: VectorSet
-  /**
-   * Held so the zero-copy `Int8Array` view inside `vectors.data` stays valid
-   * for the worker's whole lifetime — `parseVectors` never copies the
-   * payload bytes. Never transfer or drop this reference.
-   */
-  raw: Uint8Array
   ladder: string[]
   profile: ProviderProfile
   cache: RankCache
   suggestable: SuggestableMask
 }
 
-// Module-scoped so the parsed VectorSet/ladder/profile/RankCache survive
-// across every request this worker instance ever handles — loading the
-// 27.5 MB vector asset per keystroke would be unusable. `loading` guards a
-// concurrent second request from starting a second fetch+parse while the
-// first is still in flight: it is assigned synchronously (before the first
-// `await`), so a message that arrives while a load is already underway sees
-// it set and just awaits the same promise instead of calling `load` again.
-let loaded: Loaded | null = null
+type Files = Record<keyof SemanticAssetUrls, Uint8Array>
+
+/**
+ * The files are kept here and not by the service worker, which does not control the very first visit: 28 MB should be
+ * downloaded only once. Their names contain a hash of the content, so a stored file is never out of date.
+ */
+const CACHE = 'semantic-vectors'
+
+// The loaded data lives as long as this worker. A second request joins a download that is still running.
 let loading: Promise<Loaded> | null = null
 let latest = 0
 
-async function load(urls: SemanticRequest['urls'], providerId: string): Promise<Loaded> {
-  const [vecRes, probRes, profRes, suggestableRes] = await Promise.all([
-    fetch(urls.vectors),
-    fetch(urls.probes),
-    fetch(urls.profiles),
-    fetch(urls.suggestable),
-  ])
-  if (!vecRes.ok || !probRes.ok || !profRes.ok || !suggestableRes.ok)
-    throw new Error('failed to fetch semantic assets')
+const post = (reply: SemanticReply): void => self.postMessage(reply)
 
-  const raw = new Uint8Array(await vecRes.arrayBuffer())
-  const vectors = parseVectors(raw)
-
-  const ladder = parseProbeLadder(await probRes.text())
-  // Fails loudly on a lexicon mismatch between the two independently
-  // regenerable, gitignored assets, rather than silently scoring against the
-  // wrong word list.
+function parse(files: Files, providerId: string): Loaded {
+  const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
+  const vectors = parseVectors(files.vectors)
+  const ladder = parseProbeLadder(text(files.probes))
+  const suggestable = parseSuggestable(files.suggestable)
+  // Both are built for one word list; with another one they would mean other words.
   assertProbeLadderMatches(ladder, vectors.hash)
-
-  const profile = parseProfiles(await profRes.text()).get(providerId)
+  if (suggestable.dictHash !== vectors.hash) throw new Error('ru.suggestable.bin belongs to another word list; run bin/build-candidates.py')
+  const profile = parseProfiles(text(files.profiles)).get(providerId)
   if (!profile) throw new Error(`unknown provider "${providerId}"`)
+  return { vectors, ladder: ladder.probes, profile, suggestable, cache: new RankCache(vectors, profile.rankUniverse) }
+}
 
-  const suggestable = parseSuggestable(new Uint8Array(await suggestableRes.arrayBuffer()))
-  // Same lexicon-drift guard as the probe ladder above: both assets are
-  // gitignored and independently regenerable, so a mask built against a
-  // since-changed word list must fail loudly rather than silently suppress
-  // (or fail to suppress) the wrong indices.
-  if (suggestable.dictHash !== vectors.hash) {
-    throw new Error(
-      `suggestable mask dictHash "${suggestable.dictHash}" does not match the loaded vector asset's word-list hash "${vectors.hash}" ` +
-        `— the mask was built against a different word list; regenerate with "python3 bin/build-candidates.py"`,
-    )
+async function load(urls: SemanticAssetUrls, providerId: string): Promise<Loaded> {
+  const cache = await globalThis.caches?.open(CACHE).catch(() => null)
+  const names = Object.keys(urls) as (keyof SemanticAssetUrls)[]
+  const read = async (stored: boolean): Promise<[Files, (keyof SemanticAssetUrls)[]]> => {
+    const missing: (keyof SemanticAssetUrls)[] = []
+    const files = await Promise.all(names.map(async (name) => {
+      const hit = stored ? await cache?.match(urls[name]).catch(() => undefined) : undefined
+      if (hit) return [name, new Uint8Array(await hit.arrayBuffer())] as const
+      missing.push(name)
+      return [name, await download(urls[name], name === 'vectors' ? (loaded) => post({ id: latest, loaded }) : undefined)] as const
+    }))
+    return [Object.fromEntries(files) as Files, missing]
   }
 
-  return {
-    vectors, raw, ladder: ladder.probes, profile, suggestable,
-    cache: new RankCache(vectors, profile.rankUniverse),
+  let [files, fresh] = await read(true)
+  let loaded: Loaded
+  try {
+    loaded = parse(files, providerId)
+  } catch (e) {
+    if (fresh.length === names.length) throw e
+    ;[files, fresh] = await read(false) // a stored file is damaged: replace everything
+    loaded = parse(files, providerId)
+  }
+  if (cache) void store(cache, urls, files, fresh)
+  return loaded
+}
+
+async function store(cache: Cache, urls: SemanticAssetUrls, files: Files, fresh: (keyof SemanticAssetUrls)[]): Promise<void> {
+  try {
+    const current = Object.values(urls).map((u) => new URL(u, location.href).href)
+    for (const old of await cache.keys()) if (!current.includes(old.url)) await cache.delete(old)
+    await Promise.all(fresh.map((name) => cache.put(urls[name], new Response(files[name] as BodyInit))))
+  } catch {
+    /* no room: it is downloaded again next time */
   }
 }
 
-function post(reply: SemanticReply): void {
-  ;(self as unknown as DedicatedWorkerGlobalScope).postMessage(reply)
-}
-
-self.onmessage = async (e: MessageEvent<SemanticRequest>) => {
-  const req = e.data
+self.onmessage = async ({ data: req }: MessageEvent<SemanticRequest>) => {
   latest = req.id
   try {
-    if (!loaded) {
-      post({ id: req.id, loading: 'assets' })
-      loading ??= load(req.urls, req.state.providerId)
-      loaded = await loading
-    }
-    if (req.id !== latest) return // a newer request arrived while this one was loading assets
-
-    const result = suggest({
-      state: req.state,
-      vectors: loaded.vectors,
-      profile: loaded.profile,
-      ladder: loaded.ladder,
-      cache: loaded.cache,
-      suggestable: loaded.suggestable,
-      limit: req.limit,
-    })
-    if (req.id !== latest) return // a newer request arrived while this one was scoring
-
-    post({ id: req.id, result })
+    loading ??= load(req.urls, req.state.providerId)
+    const { vectors, profile, ladder, cache, suggestable } = await loading
+    await new Promise((resolve) => setTimeout(resolve)) // let newer requests in first
+    if (req.id !== latest) return
+    post({ id: req.id, result: suggest({ state: req.state, vectors, profile, ladder, cache, suggestable, limit: req.limit }) })
   } catch (err) {
-    loading = null // let a later request retry after a failed load
-    post({ id: req.id, error: err instanceof Error ? err.message : String(err) })
+    loading = null // the next request tries again
+    console.error(err)
+    post({ id: req.id, error: err instanceof DownloadError ? 'network' : 'engine' })
   }
 }

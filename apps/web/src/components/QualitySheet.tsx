@@ -9,14 +9,15 @@ function verdict(r: GuessRating, { t }: I18n): string {
   return t('quality.better', { word: r.bestWord })
 }
 
-export function QualitySheet({ ratings, onClose }: { ratings: GuessRating[]; onClose: () => void }): JSX.Element {
+export function QualitySheet({ ratings, onClose }: { /** null: still being calculated */ ratings: GuessRating[] | null; onClose: () => void }): JSX.Element {
   const i18n = useI18n()
   const { t } = i18n
   return (
     <Sheet title={t('quality.title')} onClose={onClose}>
-      {ratings.length === 0 && <p>{t('quality.empty')}</p>}
+      {ratings === null && <p className="waiting" role="status">{t('game.thinking')}</p>}
+      {ratings?.length === 0 && <p>{t('quality.empty')}</p>}
       <ol className="quality" data-testid="quality">
-        {ratings.map((r, i) => (
+        {ratings?.map((r, i) => (
           <li key={i} data-testid={`quality-${i}`}>
             <b>{r.word}</b> <span>{verdict(r, i18n)}</span>
             <small className="dim">{t('quality.left', { a: r.candidatesBefore.toLocaleString(i18n.lang), b: r.candidatesAfter.toLocaleString(i18n.lang) })}</small>

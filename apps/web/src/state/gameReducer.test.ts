@@ -14,7 +14,7 @@ function tap(s: GameUIState, board: number, row: number, pos: number, times = 1)
 }
 
 function fresh(boards = 2): GameUIState {
-  return { session: newSession('en', 3, boards, 8, 'auto'), undone: [] }
+  return { session: newSession('en', 3, boards, 8), undone: [] }
 }
 
 it('commitGuess pushes all-gray for open boards and exact scores for solved ones', () => {

@@ -46,15 +46,38 @@ test('both workers answer and nothing fails to load', async ({ page }) => {
   expect(bad).toEqual([])
 })
 
-test('every data file is deployed', async ({ request }) => {
-  for (const [pkg, dir] of [['solver-core', 'dict'], ['semantic-core', 'semantic']]) {
-    const src = fileURLToPath(new URL(`../../../packages/${pkg}/dict/assets/`, import.meta.url))
-    for (const f of readdirSync(src)) {
-      const res = await request.get(`./${dir}/${f}`)
-      expect(res.status(), f).toBe(200)
-      expect((await res.body()).equals(readFileSync(src + f)), `${f} differs from the source file`).toBe(true)
-    }
+test('every dictionary is deployed', async ({ request }) => {
+  const src = fileURLToPath(new URL('../../../packages/solver-core/dict/assets/', import.meta.url))
+  for (const f of readdirSync(src)) {
+    const res = await request.get(`./dict/${f}`)
+    expect(res.status(), f).toBe(200)
+    expect((await res.body()).equals(readFileSync(src + f)), `${f} differs from the source file`).toBe(true)
   }
+})
+
+test('after one single visit, every kind of game and Contexto work offline', async ({ page, context }) => {
+  await page.goto('./')
+  await page.getByTestId('setup-open-semantic').click()
+  await expect(page.getByTestId('semantic-suggestion').first()).toBeVisible({ timeout: 45_000 })
+  await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state), { timeout: 30_000 }).toBe('activated')
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('semantic-vectors')).keys()).length)).toBe(4)
+  await context.setOffline(true)
+  await page.reload()
+  await expect(page.getByTestId('semantic-suggestion').first()).toBeVisible({ timeout: 45_000 })
+  await page.getByTestId('semantic-back').click()
+  await page.getByTestId('setup-other').locator('summary').click()
+  for (const choice of ['language-en', 'length-7']) await page.locator('label', { has: page.getByTestId(choice) }).click()
+  await page.getByTestId('setup-new-game').click()
+  await expect(page.getByTestId('suggestion-0')).toBeEnabled({ timeout: 30_000 })
+})
+
+test('a Contexto download that fails can be repeated, and shows how far it is', async ({ page }) => {
+  await page.route('**/ru.vec-*.bin', (route) => route.abort())
+  await page.goto('./#/contexto')
+  await page.getByTestId('semantic-retry').waitFor({ timeout: 30_000 })
+  await page.unroute('**/ru.vec-*.bin')
+  await page.getByTestId('semantic-retry').click()
+  await expect(page.getByTestId('semantic-suggestion').first()).toBeVisible({ timeout: 45_000 })
 })
 
 test('the app and the solver work offline', async ({ page, context }) => {

@@ -1,32 +1,25 @@
 #!/usr/bin/env python3
-"""Builds dict/assets/ru.suggestable.bin — a per-word "may we suggest this?" bitmap.
+"""Builds dict/assets/ru.suggestable.bin: a per-word "may we suggest this?" bitmap.
 
-araneum tags every token lemma_UPOS and we keep everything tagged _NOUN, but its
-tagger mislabels adjectives (украинский, английский) and emits abbreviation junk
-(ита, сро, тк). Those are real words the *game* rejects, so proposing them wastes
-a guess. This marks each pool word suggestable or not; the solver still SCORES a
-suppressed word if the user types it, it just never proactively suggests it.
+The word pool holds everything that the corpus tagger called a noun: also fragments (етербург), abbreviations (км) and
+names (саша). The game refuses them, so suggesting one wastes a guess. The solver still SCORES such a word if the user
+types it.
 
-A word is suggestable if ANY of:
-  - pymorphy3 gives it a NOUN reading (grammatical nouns, incl. many substantivised
-    adjectives the game accepts: рабочий, учёный, украинец), OR
-  - it is in the vendored Harrix noun list (curated common nouns), OR
-  - it appears in the committed gold neighbour lists — proof the game itself accepts
-    it (this recovers substantivised adjectives pymorphy calls ADJF-only but the
-    game ranks, e.g. белый, слепой).
+A word is suggestable if the game is known to accept it (the recorded neighbour lists), or if it is not known to refuse it
+(dict/refused.txt) and
+  - it is in the Harrix list of common nouns, or
+  - pymorphy3 knows it as a noun in its dictionary form that is no name, place, brand or abbreviation.
 
-No offline tool matches the game's lexicon exactly (белый is accepted, красный is
-too, украинский is not — morphologically indistinguishable), so this is a high-recall
-filter: it removes the confident non-nouns while never suppressing a word the game
-is known to accept. Measured: 0 of the 40 gold secrets and 0 gold-accepted words
-are suppressed; ~3,958 pool words (4.6%) are.
+Measured on 7,727 words that the game accepted: without the recorded lists, the rule would hide 126 of them (1.6 %).
+It hides 48,000 of the 86,900 words in the pool.
 
 Run from packages/semantic-core:  python3 bin/build-candidates.py
-Requires: pip install pymorphy3 pymorphy3-dicts-ru
-This is a build-time-only step (like dict/download.sh); the shipped app is pure TS.
+Requires (best in a virtual environment): pip install pymorphy3 pymorphy3-dicts-ru
+Needed only after a change of the words; the app itself is pure TypeScript.
 """
 import json
 import os
+import re
 import sys
 
 try:
@@ -39,6 +32,10 @@ ASSETS = os.path.join(HERE, "dict", "assets")
 HARRIX = os.path.join(HERE, "..", "solver-core", "dict", "raw", "russian_nouns.txt")
 GOLD = os.path.join(HERE, "..", "..", "docs", "superpowers", "specs", "assets",
                     "contextno-gold-40x300.json")
+
+REFUSED = os.path.join(HERE, "dict", "refused.txt")
+# names, places, organisations, brands, abbreviations
+PROPER = {"Name", "Surn", "Patr", "Geox", "Orgn", "Trad", "Abbr"}
 
 
 def norm(w: str) -> str:
@@ -65,16 +62,20 @@ def main() -> None:
     harrix = {norm(w) for w in open(HARRIX, encoding="utf8") if w.strip()}
     gold = json.load(open(GOLD, encoding="utf8"))
     goldset = {norm(x) for lst in gold.values() for x in lst} | {norm(k) for k in gold}
+    refused = {norm(w) for w in open(REFUSED, encoding="utf8") if not w.startswith("#")}
     morph = pymorphy3.MorphAnalyzer()
 
     def noun(w: str) -> bool:
-        return any(p.tag.POS == "NOUN" for p in morph.parse(w))
+        if len(w) < 3 or not re.search("[аеиоуыэюя]", w) or not morph.word_is_known(w):
+            return False
+        return any(p.tag.POS == "NOUN" and p.normal_form == w and not PROPER & {str(g) for g in p.tag.grammemes}
+                   for p in morph.parse(w))
 
     count = len(words)
     bits = bytearray((count + 7) // 8)
     kept = 0
     for i, w in enumerate(words):
-        if w in harrix or w in goldset or noun(w):
+        if w in goldset or (w not in refused and (w in harrix or noun(w))):
             bits[i >> 3] |= 1 << (i & 7)
             kept += 1
 

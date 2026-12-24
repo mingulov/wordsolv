@@ -3,7 +3,6 @@ import { type Dictionary } from './dictionary'
 import { endgameSearch } from './endgame'
 import { boardCandidatesOf, suggestEntropy, type BoardCandidates } from './entropy'
 import openersJson from './openers.json' with { type: 'json' }
-import type { PatternTable } from './patternTable'
 import { defaultOptions, type GameState, type SolveResult, type SolverOptions, type Suggestion } from './types'
 
 const openers = openersJson as Record<string, string[]>
@@ -29,6 +28,7 @@ export function exactBest(
   dict: Dictionary,
   opts: SolverOptions,
 ): { word: string; winProb: number } | null {
+  if (guessesLeft === 1) return null // the ordinary score is exact then, and it knows which words are common
   const active = boards.filter((bc) => bc.solvedWord === null)
   let joint = 1
   for (const bc of active) {
@@ -41,8 +41,7 @@ export function exactBest(
 export function suggest(
   state: GameState,
   dict: Dictionary,
-  opts: SolverOptions = defaultOptions('lite'),
-  table: PatternTable | null = null,
+  opts: SolverOptions = defaultOptions(),
   book: OpeningBook | null = null,
 ): SolveResult {
   validate(state)
@@ -67,7 +66,7 @@ export function suggest(
         source: 'opener',
         isCandidateFor: boards.flatMap((bc, b) => (bc.candidates.includes(word) ? [b] : [])),
       }
-      const rest = suggestEntropy(state, dict, opts, table, 'main', book).filter((s) => s.word !== word)
+      const rest = suggestEntropy(state, dict, opts, book).filter((s) => s.word !== word)
       return { suggestions: [opener, ...rest.slice(0, opts.topN - 1)], boards: summaries }
     }
   }
@@ -75,7 +74,7 @@ export function suggest(
   // Phase 2: exact endgame when the joint space is small enough.
   const eg = exactBest(boards, state.maxGuesses - state.guesses.length, dict, opts)
   if (eg) {
-    const rest = suggestEntropy(state, dict, opts, table, 'main', book).filter((s) => s.word !== eg.word)
+    const rest = suggestEntropy(state, dict, opts, book).filter((s) => s.word !== eg.word)
     const top: Suggestion = {
       word: eg.word,
       score: eg.winProb,
@@ -86,5 +85,5 @@ export function suggest(
   }
 
   // Phase 3: entropy.
-  return { suggestions: suggestEntropy(state, dict, opts, table, 'main', book), boards: summaries }
+  return { suggestions: suggestEntropy(state, dict, opts, book), boards: summaries }
 }

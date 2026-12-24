@@ -6,7 +6,7 @@ import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n'
 import { loadSession, newSession, saveSession } from '../state/sessionStore'
 import type { Session, Settings } from '../state/types'
-import type { ResultReply, WorkerReply } from '../worker/protocol'
+import type { Reply, WorkerReply } from '../worker/protocol'
 import { GameScreen } from './GameScreen'
 
 // A stand-in for the real solver Worker, same shape as
@@ -53,7 +53,7 @@ function renderGame(session: Session, update: (patch: Partial<Settings>) => void
 
 /** A one-board game with these words, all of them gray. */
 function gameWith(words: string[], maxGuesses = 6): Session {
-  const session = newSession('en', 5, 1, maxGuesses, 'auto')
+  const session = newSession('en', 5, 1, maxGuesses)
   session.state.guesses = words
   session.state.boards[0].feedback = words.map(() => 0)
   return session
@@ -71,16 +71,17 @@ function enter(word: string): void {
 const summary = (candidates: string[]): BoardSummary => ({ candidatesLeft: candidates.length, tier: 1, solvedWord: null, candidates })
 
 /** Answer the newest request. */
-async function answer(reply: Partial<ResultReply>): Promise<void> {
+async function answer(reply: Partial<Reply>): Promise<void> {
   const before = posted().length
   await waitFor(() => expect(posted().length).toBeGreaterThan(before === 0 ? 0 : before - 1))
   const { id } = posted().at(-1)!
-  act(() =>
+  const { ratings = [], repairs = [], ...advice } = reply
+  act(() => {
     FakeWorker.instances[0].emit({
-      id, type: 'result', result: { suggestions: [], boards: [summary(['crane', 'moist'])] }, effectiveMode: 'lite',
-      contradictions: [], unknownGuesses: [], ratings: [], repairs: [], ...reply,
-    }),
-  )
+      id, type: 'result', result: { suggestions: [], boards: [summary(['crane', 'moist'])] }, contradictions: [], unknownGuesses: [], ...advice,
+    })
+    FakeWorker.instances[0].emit({ id, type: 'details', ratings: ratings ?? [], repairs })
+  })
 }
 
 const posted = (): { id: number; state: Session['state'] }[] =>

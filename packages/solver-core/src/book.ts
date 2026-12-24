@@ -1,29 +1,15 @@
 import type { Dictionary } from './dictionary'
-import type { BoardCandidates, EntropyLookup } from './entropy'
+import type { EntropyLookup } from './entropy'
 import { djb2 } from './random'
 import type { GameState } from './types'
 
-/** Word lengths that get a move-1 book. Longer configs are entropy-cheap at move 1. */
-export const MOVE1_MAX_LEN = 6
 export const BOOK_VERSION = 1
 
 const M0_HEADER = 24 // 20 bytes of fields + 4 pad, so f64 values start 8-aligned
-const M1_HEADER = 24
-
-export interface Move1Book {
-  /** Dictionary index of the opener this book was built for. */
-  openerIdx: number
-  /** Pattern id -> row index into `values`. */
-  rowOf: Map<number, number>
-  /** patternCount x n, row-major by pattern. */
-  values: Float32Array
-  n: number
-}
 
 export interface OpeningBook {
   dictHash: number
   move0: Float64Array
-  move1: Move1Book | null
 }
 
 /**
@@ -81,81 +67,18 @@ export function parseMove0(buf: ArrayBuffer, dict: Dictionary): Float64Array | n
   return new Float64Array(buf, M0_HEADER, n)
 }
 
-/** Byte offset of the f32 value block: header + u16 patterns, rounded up to a multiple of 4. */
-function m1ValuesOffset(patternCount: number): number {
-  const afterPatterns = M1_HEADER + patternCount * 2
-  return afterPatterns + (afterPatterns % 4)
-}
-
-export function serializeMove1(
-  dict: Dictionary,
-  openerIdx: number,
-  patterns: number[],
-  values: Float32Array,
-): ArrayBuffer {
-  const off = m1ValuesOffset(patterns.length)
-  const buf = new ArrayBuffer(off + values.length * 4)
-  const view = new DataView(buf)
-  writeHeader(view, 'WSM1', dict)
-  view.setUint32(12, dict.words.length, true)
-  view.setUint32(16, patterns.length, true)
-  view.setUint32(20, openerIdx, true)
-  for (let i = 0; i < patterns.length; i++) view.setUint16(M1_HEADER + i * 2, patterns[i], true)
-  new Float32Array(buf, off, values.length).set(values)
-  return buf
-}
-
-export function parseMove1(buf: ArrayBuffer, dict: Dictionary): Move1Book | null {
-  if (!checkHeader(buf, 'WSM1', dict, M1_HEADER)) return null
-  const view = new DataView(buf)
-  const n = view.getUint32(12, true)
-  if (n !== dict.words.length) return null
-  const patternCount = view.getUint32(16, true)
-  const openerIdx = view.getUint32(20, true)
-  if (openerIdx >= n) return null
-  const off = m1ValuesOffset(patternCount)
-  if (buf.byteLength < off + patternCount * n * 4) return null
-  const rowOf = new Map<number, number>()
-  for (let i = 0; i < patternCount; i++) rowOf.set(view.getUint16(M1_HEADER + i * 2, true), i)
-  return { openerIdx, rowOf, values: new Float32Array(buf, off, patternCount * n), n }
-}
-
 /**
  * An entropy lookup for the current position, or null when no book applies and the
  * caller must fall back to live scoring.
- *
- * move-0 applies on an empty board. move-1 applies when exactly the book's opener has
- * been played, every unsolved board is still on tier 1, and every unsolved board's
- * pattern is present in the book. Books are built over T1 only, so a board that
- * `boardView` widened to T1+T2 is rejected outright and falls back to live scoring.
+ * It applies on an empty board only.
  */
 export function bookLookup(
   state: GameState,
   dict: Dictionary,
   book: OpeningBook | null,
-  unsolved: { bc: BoardCandidates; b: number }[],
 ): EntropyLookup | null {
-  if (!book || book.dictHash !== dictHashOf(dict)) return null
-
-  if (state.guesses.length === 0) {
-    // No tier check needed: with no guesses played T1 cannot have been filtered empty,
-    // so `boardView` never widens and every unsolved board is tier 1.
-    const m0 = book.move0
-    return (wordIdx) => m0[wordIdx]
-  }
-
-  const m1 = book.move1
-  if (!m1 || state.guesses.length !== 1) return null
-  if (dict.index.get(state.guesses[0]) !== m1.openerIdx) return null
-  // Book values were computed over T1 only. A tier-2 board has a wider candidate set, so
-  // its entropies would be wrong: refuse the whole book rather than mix candidate sets.
-  for (const { bc } of unsolved) if (bc.tier !== 1) return null
-  const rows = new Int32Array(unsolved.length)
-  for (let slot = 0; slot < unsolved.length; slot++) {
-    const row = m1.rowOf.get(state.boards[unsolved[slot].b].feedback[0])
-    if (row === undefined) return null
-    rows[slot] = row
-  }
-  const { values, n } = m1
-  return (wordIdx, slot) => values[rows[slot] * n + wordIdx]
+  if (!book || state.guesses.length > 0 || book.dictHash !== dictHashOf(dict)) return null
+  // No tier check needed: with no guesses played T1 cannot have been filtered empty,
+  // so `boardView` never widens and every unsolved board is tier 1.
+  return (wordIdx) => book.move0[wordIdx]
 }

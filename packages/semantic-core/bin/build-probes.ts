@@ -62,10 +62,12 @@ function main(): void {
     readFileSync(HARRIX, 'utf8').split('\n').map(normalizeWord).filter((w) => w !== ''),
   )
 
+  const refused = new Set(readFileSync(join(HERE, 'refused.txt'), 'utf8').split('\n').map(normalizeWord))
+
   const probeIdx: number[] = []
   for (let i = 0; i < Math.min(CANDIDATES, vs.words.length); i++) {
     const w = vs.words[i]
-    if (w.length >= 4 && !ABSTRACT.test(w) && common.has(w)) probeIdx.push(i)
+    if (w.length >= 4 && !ABSTRACT.test(w) && common.has(w) && !refused.has(w)) probeIdx.push(i)
   }
   console.log(`probe candidates: ${probeIdx.length}`)
 

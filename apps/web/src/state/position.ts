@@ -1,5 +1,5 @@
 import { scoreGuess, type GameState, type Suggestion } from '@wordsolv/solver-core'
-import type { ResultReply } from '../worker/protocol'
+import type { Reply } from '../worker/protocol'
 import { solveRowOf } from './gameReducer'
 
 /** The colours of `guess` that are the same for every word that still fits; the others start gray. */
@@ -30,7 +30,7 @@ export function deadLetters(state: GameState): Set<string> {
 }
 
 /** Advice without words that tell nothing new and cannot be an answer. */
-export function usefulSuggestions(reply: ResultReply, played: readonly string[]): Suggestion[] {
+export function usefulSuggestions(reply: Reply, played: readonly string[]): Suggestion[] {
   return reply.result.suggestions.filter(
     (s) => !played.includes(s.word) && (s.isCandidateFor.length > 0 || s.source !== 'entropy' || s.score > 0.01),
   )
@@ -41,7 +41,7 @@ export type Reason =
   /** `sure`: nothing else fits on these boards. */
   | { kind: 'answer'; boards: number[]; sure: boolean }
 
-export function reasonFor(s: Suggestion, reply: ResultReply): Reason {
+export function reasonFor(s: Suggestion, reply: Reply): Reason {
   const { boards } = reply.result
   const sure = s.isCandidateFor.filter((b) => boards[b].candidatesLeft === 1)
   if (sure.length > 0) return { kind: 'answer', boards: sure, sure: true }

@@ -53,7 +53,7 @@ it('starts another kind of game and remembers it', () => {
 })
 
 it('offers the last kind of game first, and to continue an unfinished one', () => {
-  const saved = newSession('en', 5, 1, undefined, 'auto')
+  const saved = newSession('en', 5, 1, undefined)
   saveSession(saved)
   const onResume = vi.fn()
   renderScreen(undefined, undefined, onResume, { language: 'ru', wordLength: 6, boardCount: 8 })
@@ -63,7 +63,7 @@ it('offers the last kind of game first, and to continue an unfinished one', () =
 })
 
 it('lists saved sessions and resumes one', () => {
-  const saved = newSession('en', 5, 1, undefined, 'auto')
+  const saved = newSession('en', 5, 1, undefined)
   saveSession(saved)
   const onResume = vi.fn()
   renderScreen(undefined, undefined, onResume)
@@ -90,7 +90,7 @@ it.each(['0', '51', '2.5', '-3', '9999'])('refuses a limit of %s guesses', (limi
 })
 
 it('brings a deleted game back', () => {
-  const saved = newSession('en', 5, 1, undefined, 'auto')
+  const saved = newSession('en', 5, 1, undefined)
   saveSession(saved)
   renderScreen()
   fireEvent.click(screen.getByTestId(`delete-${saved.id}`))

@@ -39,7 +39,7 @@ describe('suggestEntropy (multi-board)', () => {
 
   it('fresh single-board game: a discriminating word beats a candidate with low split', () => {
     const g = newGame('en', 3, 1, 6)
-    const top = suggestEntropy(g, d, defaultOptions('lite'))
+    const top = suggestEntropy(g, d, defaultOptions())
     expect(top.length).toBeGreaterThan(0)
     // 'bch' splits {bat,cat,hat} from the rest; any candidate splits only 1 vs 5.
     const words = top.map((s) => s.word)
@@ -54,14 +54,14 @@ describe('suggestEntropy (multi-board)', () => {
     expect(bc[0].solvedWord).toBe('cat')
     expect(bc[0].candidates).toEqual([])
     expect(bc[1].candidates).toEqual(['bat', 'hat', 'mat', 'pat', 'rat'])
-    const top = suggestEntropy(g, d, defaultOptions('lite'))
+    const top = suggestEntropy(g, d, defaultOptions())
     const rat = top.find((s) => s.word === 'rat')
     expect(rat?.isCandidateFor).toEqual([1])
   })
   it('deterministic: same input twice gives identical ranking', () => {
     const g = newGame('en', 3, 2, 7)
-    const a = suggestEntropy(g, d, defaultOptions('lite')).map((s) => s.word)
-    const b = suggestEntropy(g, d, defaultOptions('lite')).map((s) => s.word)
+    const a = suggestEntropy(g, d, defaultOptions()).map((s) => s.word)
+    const b = suggestEntropy(g, d, defaultOptions()).map((s) => s.word)
     expect(a).toEqual(b)
   })
 })

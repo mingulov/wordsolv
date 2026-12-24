@@ -161,7 +161,7 @@ export const en = {
   'semantic.exploitHint': 'These words are close to your best ones.',
   'semantic.solved': 'Solved!',
   'semantic.unvectorised': 'unknown to us, so it does not affect the advice',
-  'semantic.loadingAssets': 'Loading the language model…',
+  'semantic.loading': 'Downloading data: {a} of {b} MB. This is needed only once.',
   'semantic.error': 'The advice could not be loaded. Check the internet connection.',
   'semantic.paste': 'Paste from the game',
   'semantic.pasteHint': 'Copy the whole page of the game and paste it here. Extra text is skipped.',

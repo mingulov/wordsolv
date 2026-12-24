@@ -73,7 +73,7 @@ function synthetic(): void {
   }
 
   // Pass A: wall-clock, unmodified options object (no accessor overhead).
-  const timeOpts: SolverOptions = { ...defaultOptions('lite'), endgameNodeBudget: Number.MAX_SAFE_INTEGER }
+  const timeOpts: SolverOptions = { ...defaultOptions(), endgameNodeBudget: Number.MAX_SAFE_INTEGER }
 
   console.log(`# synthetic ${lang}-${len} x${boards}  trials=${trials}  seed=${seed}  timeBudgetMs=${timeOpts.timeBudgetMs}`)
   console.log('jointBucket | perBoard | trials | completed | p50 ms | p95 ms | p50 nodes | p95 nodes | maxNodes | nodesTrunc')
@@ -99,7 +99,7 @@ function synthetic(): void {
       for (let t = 0; t < trials; t++) {
         const cands = position(cap, rngB)
         const { opts, nodes } = countingOpts(
-          { ...defaultOptions('lite'), timeBudgetMs: nodeTimeBudgetMs, endgameNodeBudget: NODE_CEILING },
+          { ...defaultOptions(), timeBudgetMs: nodeTimeBudgetMs, endgameNodeBudget: NODE_CEILING },
           NODE_CEILING,
         )
         if (!endgameSearch(cands, boards + 3, dict, opts)) truncated++
@@ -126,7 +126,7 @@ function real(): void {
   // Games are played with the production options so the trajectories are the real
   // ones; each turn's endgame position is then measured separately, under a node-
   // counting options object, so measuring cannot perturb play.
-  const playOpts = defaultOptions('lite')
+  const playOpts = defaultOptions()
   const rng = mulberry32(seed)
   const obs: Obs[] = []
   const measureCap = Number(arg('max-joint', '1000000'))

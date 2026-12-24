@@ -10,7 +10,6 @@ import { dictHashOf, parseMove0, type OpeningBook } from '../src/book'
 import { parseDictAsset, type Dictionary } from '../src/dictionary'
 import { findContradictions, gameFileTemplate, hasGuessLines, parseGameFile, unknownWords } from '../src/gamefile'
 import { allGreen } from '../src/pattern'
-import { buildPatternTable, type PatternTable } from '../src/patternTable'
 import { suggest } from '../src/solver'
 import { defaultOptions, type Language } from '../src/types'
 import { rateGuesses } from '../src/rate'
@@ -72,7 +71,6 @@ if (initCfg !== null) {
 }
 
 const dictCache = new Map<string, Dictionary>()
-const tableCache = new Map<string, PatternTable | null>()
 const bookCache = new Map<string, OpeningBook | null>()
 
 function loadDict(lang: Language, len: number): Dictionary {
@@ -93,7 +91,7 @@ function loadBook(key: string, dict: Dictionary): OpeningBook | null {
     const raw = readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', `${key}.m0.bin`))
     const buf = raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength) as ArrayBuffer
     const move0 = parseMove0(buf, dict)
-    if (move0) book = { dictHash: dictHashOf(dict), move0, move1: null }
+    if (move0) book = { dictHash: dictHashOf(dict), move0 }
   } catch {
     book = null
   }
@@ -116,24 +114,12 @@ function renderCell(word: string, pattern: number): string {
 }
 
 function run(): void {
-  const { state, mode, guessLines, warnings } = parseGameFile(readFileSync(file!, 'utf8'))
+  const { state, guessLines, warnings } = parseGameFile(readFileSync(file!, 'utf8'))
   const dict = loadDict(state.language, state.wordLength)
   const key = `${state.language}-${state.wordLength}`
-  let opts = defaultOptions(mode)
-  let table: PatternTable | null = null
-  if (mode === 'deep') {
-    if (!tableCache.has(key)) {
-      console.log('building pattern table (a few seconds, once per language/length)…')
-      tableCache.set(key, buildPatternTable(dict))
-    }
-    table = tableCache.get(key) ?? null
-    if (table === null) {
-      console.log('pattern table over memory budget — using lite mode')
-      opts = defaultOptions('lite')
-    }
-  }
+  const opts = defaultOptions()
   const book = loadBook(key, dict)
-  const result = suggest(state, dict, opts, table, book)
+  const result = suggest(state, dict, opts, book)
 
   for (let g = 0; g < state.guesses.length; g++) {
     const cells = state.boards.map((b) => renderCell(state.guesses[g], b.feedback[g]))
@@ -169,7 +155,7 @@ function run(): void {
     }
   })
 
-  const ratings = rateGuesses(state, dict, opts, table, book)
+  const ratings = rateGuesses(state, dict, opts, book)
   if (ratings.length > 0) {
     console.log(`\n${C.bold('your guesses')}:`)
     ratings.forEach((r, i) => {
@@ -197,7 +183,7 @@ function run(): void {
     return
   }
   if (left === 1) console.log(C.bold('⚠ LAST GUESS — prefer a word that can win a board'))
-  console.log(`\n${C.bold('best next guesses')} (mode: ${opts.mode}):`)
+  console.log(`\n${C.bold('best next guesses')}:`)
   result.suggestions.forEach((s, i) => {
     const badge = s.isCandidateFor.length
       ? `  answer? ${s.isCandidateFor.length > 1 ? 'boards' : 'board'} ${s.isCandidateFor.map((x) => x + 1).join(',')}`

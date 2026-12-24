@@ -44,3 +44,11 @@ export function setAside(key: string, raw: string): void {
   const lines = new Set([...(read(QUARANTINE)?.split('\n') ?? []), ...raw.split('\n')])
   write(QUARANTINE, [...lines].join('\n'))
 }
+
+/** Ask the browser, once, not to delete our data when space runs short. Most browsers decide without asking the user. */
+export function keepStorage(): void {
+  const key = 'wordsolv:asked-to-keep'
+  if (read(key) || !navigator.storage?.persist) return
+  write(key, '1')
+  navigator.storage.persist().catch(() => {})
+}

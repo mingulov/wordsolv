@@ -86,7 +86,45 @@ describe('openers', () => {
       readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', 'ru-5.txt'), 'utf8'),
     )
     const g = newGame('ru', 5, 4)
-    const r = suggest(g, dict, { ...defaultOptions('lite'), disableOpeners: true })
+    const r = suggest(g, dict, { ...defaultOptions(), disableOpeners: true })
     expect(r.suggestions[0].source).not.toBe('opener')
+  })
+})
+
+describe('last guesses', () => {
+  const position = (words: string[], answers: string[], guesses: string[], maxGuesses: number) => {
+    const dict = makeDictionary('en', words[0].length, words, [])
+    const state = newGame('en', words[0].length, answers.length, maxGuesses)
+    state.guesses = guesses
+    state.boards = answers.map((a) => ({ feedback: guesses.map((g) => scoreGuess(g, a)) }))
+    return { state, dict }
+  }
+
+  it('the very last guess is a word that can be the answer, however many there are', () => {
+    // 150 possible answers: too many for the exact search. "zyx" words split them best but cannot win.
+    const letters = 'abcdefghijklmno'
+    const answers = Array.from({ length: 150 }, (_, i) => letters[i % 15] + letters[Math.floor(i / 15)] + 's')
+    const { state, dict } = position([...answers, 'abz', 'cdz', 'efz'], ['aas'], [], 1)
+    state.guesses = ['zzs']
+    state.maxGuesses = 2
+    state.boards[0].feedback = [scoreGuess('zzs', 'aas')]
+    const { suggestions, boards } = suggest(state, dict)
+    expect(boards[0].candidatesLeft).toBe(150)
+    for (const s of suggestions) expect(s.isCandidateFor).toEqual([0])
+  })
+
+  it('with more boards than guesses left, it takes the certain board', () => {
+    // Board 1: "bake" or "cake". Board 2: only "gold".
+    const { state, dict } = position(['bake', 'cake', 'gold', 'zzkz'], ['cake', 'gold'], ['zzkz'], 2)
+    expect(suggest(state, dict).suggestions[0].word).toBe('gold')
+  })
+
+  it('in a lost game with several guesses left, it still solves as many boards as possible', () => {
+    // Three boards, two guesses: "bake/cake/lake/rake" twice cannot be sure, "gold" and "milk" can.
+    const words = ['bake', 'cake', 'lake', 'rake', 'gold', 'milk', 'zzze', 'blcr']
+    const { state, dict } = position(words, ['cake', 'gold', 'milk'], ['zzze'], 3)
+    state.boards[2].feedback = [scoreGuess('zzze', 'milk')]
+    const first = suggest(state, dict).suggestions[0].word
+    expect(['gold', 'milk']).toContain(first)
   })
 })

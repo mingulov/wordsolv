@@ -9,7 +9,7 @@ import { defaultOptions, newGame, type SolverOptions } from './types'
 
 const CANDS = ['bat', 'cat', 'hat', 'mat', 'pat', 'rat']
 const d = makeDictionary('en', 3, CANDS, ['bch', 'mpr'])
-const opts = defaultOptions('lite')
+const opts = defaultOptions()
 
 describe('endgameSearch', () => {
   it('2 candidates, 1 guess left: must guess a candidate (win prob 1/2), never a probe', () => {
@@ -70,7 +70,7 @@ describe('node budget', () => {
 
   it('ticks once per cartesian-product leaf, not once per pool word', () => {
     // Same accessor trick bin/calibrate-endgame.ts uses to count nodes without touching src/.
-    const base = { ...defaultOptions('lite'), timeBudgetMs: 600_000, endgameNodeBudget: 50_000_000 }
+    const base = { ...defaultOptions(), timeBudgetMs: 600_000, endgameNodeBudget: 50_000_000 }
     const { opts, ticks } = countingOpts(base, 50_000_000)
     const r = endgameSearch(wideBoards, 1, dict, opts)
     expect(r).not.toBeNull() // the search completed, so this is the full tick count
@@ -80,7 +80,7 @@ describe('node budget', () => {
   })
 
   it('aborts on a budget that only leaf counting can exhaust', () => {
-    const opts = { ...defaultOptions('lite'), timeBudgetMs: 600_000, endgameNodeBudget: 200 }
+    const opts = { ...defaultOptions(), timeBudgetMs: 600_000, endgameNodeBudget: 200 }
     // 200 > 44, so per-pool-word ticks alone could never reach it: this position would run
     // to completion. Counting leaves, it aborts.
     expect(endgameSearch(wideBoards, 1, dict, opts)).toBeNull()
@@ -89,7 +89,7 @@ describe('node budget', () => {
   })
 
   it('control: this position completes when the budget is generous', () => {
-    const opts = { ...defaultOptions('lite'), timeBudgetMs: 600_000, endgameNodeBudget: 50_000_000 }
+    const opts = { ...defaultOptions(), timeBudgetMs: 600_000, endgameNodeBudget: 50_000_000 }
     const r = endgameSearch(boards, 6, dict, opts)
     expect(r).not.toBeNull()
     expect(r!.word).not.toBe('')
@@ -98,7 +98,7 @@ describe('node budget', () => {
 
   it('aborts deterministically when the budget is exhausted', () => {
     // A generous wall clock, so only the node budget can end the search.
-    const opts = { ...defaultOptions('lite'), timeBudgetMs: 600_000, endgameNodeBudget: 500 }
+    const opts = { ...defaultOptions(), timeBudgetMs: 600_000, endgameNodeBudget: 500 }
     const a = endgameSearch(boards, 6, dict, opts)
     const b = endgameSearch(boards, 6, dict, opts)
     expect(a).toBeNull()
@@ -108,12 +108,12 @@ describe('node budget', () => {
   it('gives up once the time budget is used up', () => {
     // The deadline has already passed, so the speed of the machine cannot change the result.
     // The control test above completes this same position.
-    const opts = { ...defaultOptions('lite'), timeBudgetMs: -1, endgameNodeBudget: 50_000_000 }
+    const opts = { ...defaultOptions(), timeBudgetMs: -1, endgameNodeBudget: 50_000_000 }
     expect(endgameSearch(boards, 6, dict, opts)).toBeNull()
   })
 
   it('still solves a small position under a generous budget', () => {
-    const opts = { ...defaultOptions('lite'), timeBudgetMs: 600_000, endgameNodeBudget: 5_000_000 }
+    const opts = { ...defaultOptions(), timeBudgetMs: 600_000, endgameNodeBudget: 5_000_000 }
     const small = [['крыша', 'крыло'], ['мираж']]
       .map((ws) => ws.filter((w) => dict.index.has(w)))
       .filter((ws) => ws.length > 0)
@@ -125,12 +125,12 @@ describe('node budget', () => {
 
   it('a budget that does not bind leaves the chosen guess unchanged', () => {
     const huge = endgameSearch(boards, 6, dict, {
-      ...defaultOptions('lite'),
+      ...defaultOptions(),
       timeBudgetMs: 600_000,
       endgameNodeBudget: Number.MAX_SAFE_INTEGER,
     })
     const dflt = endgameSearch(boards, 6, dict, {
-      ...defaultOptions('lite'),
+      ...defaultOptions(),
       timeBudgetMs: 600_000,
       endgameNodeBudget: 50_000_000,
     })

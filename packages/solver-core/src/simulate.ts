@@ -42,10 +42,9 @@ export function simulateGames(
   games: number,
   seed: number,
   suggester: Suggester,
-  simOpts: { forcedOpeners?: string[]; t1Only?: boolean } = {},
+  simOpts: { forcedOpeners?: string[] } = {},
 ): SimResult {
   const rng = mulberry32(seed)
-  const pool = simOpts.t1Only === false ? dict.words.length : dict.t1Count
   const fresh = newGame(dict.language, dict.wordLength, boardCount)
   const firstResult = simOpts.forcedOpeners?.length ? undefined : suggester(fresh, dict)
 
@@ -54,7 +53,7 @@ export function simulateGames(
   const histogram: Record<number, number> = {}
   const losses: SimResult['losses'] = []
   for (let i = 0; i < games; i++) {
-    const answers = pickDistinct(rng, boardCount, pool).map((x) => dict.words[x])
+    const answers = pickDistinct(rng, boardCount, dict.t1Count).map((x) => dict.words[x])
     const r = playGame(answers, dict, suggester, { forcedOpeners: simOpts.forcedOpeners, firstResult })
     if (r.won) {
       wins++

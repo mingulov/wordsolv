@@ -1,6 +1,6 @@
 ## What this is
 
-A solver *assistant* for Wordle-family games (the user plays elsewhere and types guesses + colors in here). npm-workspaces monorepo: `packages/solver-core` (pure TS engine), `packages/semantic-core` (Contexto), `packages/screen-reader` (reads screenshots) and `apps/web` (React/Vite PWA). Primary target config is **RU 5-letter × 4 boards (Quordle)**; see `packages/solver-core/BENCHMARKS.md`.
+A solver *assistant* for Wordle-family games (the user plays elsewhere and types guesses + colors in here). npm-workspaces monorepo: `packages/solver-core` (pure TS engine), `packages/semantic-core` (Contexto: the player types a word, the game answers with its place in a list of similar words), `packages/screen-reader` (reads screenshots) and `apps/web` (React/Vite PWA). Primary target config is **RU 5-letter × 4 boards (Quordle)**; see `packages/solver-core/BENCHMARKS.md`.
 
 ## Commands
 
@@ -20,7 +20,7 @@ npm run e2e -w @wordsolv/web               # Playwright; builds + previews on :4
 
 # Solver CLIs (from root)
 npm run solve -- game.txt [--init ru-5x4] [--watch]
-npm run bench -- --lang ru --len 5 --boards 4 --games 1000 --seed 7 --mode deep
+npm run bench -- --lang ru --len 5 --boards 4 --games 1000 --seed 7
 ```
 
 `npm test` at the root runs all fast suites (about a minute). `games.test.ts` in solver-core pins 19 whole games: any change to a dictionary, a scoring constant or the endgame search changes some guess there. If the change is intended, run `npx vitest run -u` and read the diff. Win rates are measured by hand with `npm run bench`.
@@ -42,40 +42,29 @@ Core data model:
 
 `suggest()` (`solver.ts`) picks a guess in three phases, in order:
 1. **opener** — replay `src/openers.json[<lang>-<len>x<boards>]` while the game has followed it exactly.
-2. **endgame** — when the joint candidate product across unsolved boards fits `opts.endgameJointLimit`, `endgameSearch` does an exact memoized EV search (win prob first, expected guesses second) under a `timeBudgetMs` deadline; returns `null` on timeout and falls through.
-3. **entropy** — `suggestEntropy` scores every word by weighted Shannon entropy across all unsolved boards × an urgency factor × a solve bonus. In deep mode the top-K are re-ranked by a sampled 2-ply lookahead (`refineTwoPly`).
+2. **endgame** — when the joint candidate product across unsolved boards fits `opts.endgameJointLimit`, `endgameSearch` does an exact memoized search: win probability first, expected guesses second, and the expected number of solved boards when the game can't be won any more. It returns `null` when it runs out of nodes or time and falls through.
+3. **entropy** — `suggestEntropy` scores every word by weighted Shannon entropy across all unsolved boards × an urgency factor, plus a solve bonus. On the last guess only the chance to be an answer counts.
 
-**Opening book** (`book.ts`) — precomputed `entropyOf` results for the two positions that
-dominate cost: the empty board (move 0, every config) and each pattern reachable from the fixed
-opener (move 1, word lengths ≤ 6). `bookLookup` returns an `EntropyLookup` that replaces *only*
-the `entropyOf` call inside `scoreWordAgainst`; urgency, the solve bonus, `isCandidateFor` and
-sorting all run unchanged, which is why move-0 output is bit-exact. Guards fall back to live
-scoring on a `dictHash` mismatch, a first guess other than the book's opener, any unsolved board
-with `tier !== 1`, or a board pattern absent from the book. The tier check runs *before* the
-pattern loop, so it is the one that actually catches a genuinely T2-widened board; the
-pattern-absence check is the redundant defensive one (`rowOf`'s keys are exactly the patterns T1
-words produce, so a tier-1 board's pattern is always present). Assets live in `dict/assets/` and
-are listed in `books.json`.
+**Opening book** (`book.ts`) — precomputed `entropyOf` results for the empty board, one `<lang>-<len>.m0.bin` per dictionary: computing them live takes seconds. `bookLookup` returns an `EntropyLookup` that replaces *only* the `entropyOf` call inside `scoreWordAgainst`, so the result is bit-exact. A book for another dictionary (`dictHash`) is ignored.
 
-**Deep mode requires a `PatternTable`** (`buildPatternTable(dict)`, a precomputed guess×answer matrix). Without a table passed to `suggest`, 2-ply is silently skipped and scoring falls back to live `scoreGuess`. `buildPatternTable` returns `null` when even the words×T1 fallback exceeds the byte budget — callers must degrade to lite.
-
-**Determinism is a hard invariant.** Simulations, 2-ply sampling and opener building must reproduce exactly for a given seed: use `mulberry32`/`djb2`/`pickDistinct` from `random.ts`, never `Math.random()` or `Date.now()` inside `src/`. The one accepted nondeterminism is `endgame.ts`'s `performance.now()` deadline (machine-speed dependent); regression floors carry headroom for it.
+**Determinism is a hard invariant.** Simulations and opener building must reproduce exactly for a given seed: use `mulberry32`/`djb2`/`pickDistinct` from `random.ts`, never `Math.random()` or `Date.now()` inside `src/`. The one accepted nondeterminism is `endgame.ts`'s `performance.now()` deadline (machine-speed dependent); regression floors carry headroom for it.
 
 Support modules layered on the same primitives: `rate.ts` (retro-scores each played row vs. what the solver would have played), `repair.ts` (when a board has zero candidates, proposes single-tile color flips that make it consistent again), `gamefile.ts` (the CLI's plain-text format, contradiction/unknown-word detection).
 
 ### Dictionaries and openers
 
-`dict/raw/*` is vendored (`dict/download.sh` re-fetches + checksums; see `dict/SOURCES.md`). `npx tsx dict/build.ts` compiles them into `dict/assets/<lang>-<len>.txt`. EN caps T1 at 3,500; RU has **no cap** (base list is nouns-only, so every ranked noun is answer-priority) — `T1_CAP` in `dict/build.ts`. The build asserts calibration words are present and refuses suspiciously small outputs.
+`dict/raw/*` is vendored (`dict/download.sh` re-fetches + checksums), except our own lists: `ru_extra.txt` and `en_extra.txt` (answers of the real games that the sources lack, always in T1) and `ru_refused.txt` (words the game refuses, put at the very end). See `dict/SOURCES.md`. EN caps T1 at 3,500 (`T1_CAP` in `dict/build.ts`); RU has **no cap** (the base list is nouns only, so every ranked noun is answer-priority). The build asserts calibration words are present and refuses suspiciously small outputs.
 
-After changing dictionaries *or* entropy/endgame scoring, regenerate openers: `npx tsx bin/build-openers.ts --config all --games 200`. A stale `openers.json` silently overrides a now-better first move. Then re-run benchmarks and update `BENCHMARKS.md`.
+After a change of the word lists or of the scoring (`SOLVE_BONUS`, `URGENCY_WEIGHT`, `answerWeight`, `entropyOf`, endgame), run in `packages/solver-core`, in this order:
 
-Then regenerate the opening book: `npx tsx bin/build-book.ts --config all`. The pipeline is
-strictly ordered — `dict/build.ts` → `bin/build-openers.ts` → `bin/build-book.ts` — because the
-book stores `entropyOf` results computed from the dictionary *and* the current scoring constants.
-A stale `*.m0.bin` / `*.m1.bin.gz` is a second way, alongside a stale `openers.json`, to silently
-override current scoring. `dictHash` in each asset catches dictionary changes but **not** edits to
-`SOLVE_BONUS`, `URGENCY_WEIGHT`, `answerWeight` or `entropyOf`; the equivalence tests in
-`src/book.test.ts` are what catch those.
+```bash
+npx tsx dict/build.ts                              # word lists -> dict/assets/<lang>-<len>.txt
+npx tsx bin/build-openers.ts --config all --games 200   # first words -> src/openers.json (an hour; one process per config is faster)
+npx tsx bin/build-book.ts --config all             # empty-board scores -> dict/assets/*.m0.bin
+npx vitest run -u                                  # pinned games: read the diff
+```
+
+A stale `openers.json` or book silently overrides the current scoring; `dictHash` notices a changed dictionary but not a changed formula, which only `src/book.test.ts` catches. Then measure with `npm run bench` and update `BENCHMARKS.md`.
 
 ### screen-reader (`packages/screen-reader`)
 
@@ -96,13 +85,15 @@ The game screen is built for a phone held upright and never scrolls: boards on t
 
 Icons and the link preview are drawn by `node scripts/make-icons.mjs` from `public/favicon.svg`. The manifest `id` identifies installed apps and must never change.
 
-Solving runs in a Web Worker (`src/worker/`). The protocol is request/reply keyed by a monotonically increasing `id`: the worker drops queued requests older than `latest`, and `useSolver` ignores replies whose id isn't current. The worker caches dictionaries, opening books, pattern tables and per-row ratings per language+length across requests, so it is stateful and long-lived; `useSolver` respawns it once on crash and replays the last request.
+Solving runs in Web Workers (`src/worker/`, protocol in `protocol.ts`). Every request has an increasing `id`; the worker works only on the newest one and looks for a newer one between its steps. It answers twice: `result` (the advice) and then `details` (ratings of the played words, repairs), so the advice never waits. It keeps dictionaries and ratings between requests; `useSolver` restarts it once after a crash and repeats the last request.
+
+Data files: all dictionaries and books (about 1 MB) are copied to `public/dict` and precached by the service worker, so every kind of game works offline after one visit. The Contexto files (28 MB) are imported from semantic-core with `?url` (`state/semanticAssets.ts`), so their names contain a content hash; `semantic.worker.ts` downloads them with progress and keeps them itself in the cache `semantic-vectors`, because the service worker doesn't control the first visit.
 
 `gameReducer.ts` owns the board-editing rules:
 - A new word counts as `uncoloured`. Until the user confirms its colours, no advice is requested and no other word can be entered.
 - Once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. The user's own colours for those rows stay in `covered` and return if the solve row changes; rows played after the solve never had any, so they are flagged in `recheck`.
 
-Screenshots arrive by file, paste or Android's share menu (`public/share.js` is part of the service worker), are read in `reader.worker.ts` (one worker per picture, so its memory is returned) and are always shown in `ReadSheet` before anything changes.
+Screenshots arrive by file, paste or Android's share menu (`public/sw-extra.js` is part of the service worker), are read in `reader.worker.ts` (one worker per picture, so its memory is returned) and are always shown in `ReadSheet` before anything changes.
 
 Saved data (`state/storage.ts`, `sessionStore.ts`, `semanticSession.ts`) outlives every version of the app, so keep it readable by older and newer ones: new `Session` fields are optional, unknown or newer entries stay untouched, and the storage keys, `storageVersion 1`, `schemaVersion 1` and the cache names never change. `useAutosave` saves every change at once and takes over what another window saved instead of overwriting it.
 

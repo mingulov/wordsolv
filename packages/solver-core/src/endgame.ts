@@ -12,14 +12,14 @@ export interface EndgameResult {
 const ROOT_PROBES = 20
 const CLOCK_MASK = 255
 
+/** `p`: what the search maximizes, see `endgameSearch`. `eg`: expected guesses. */
 interface Value { p: number; eg: number }
 
 class Timeout extends Error {}
 
 /**
- * Exact expected-value search over the joint endgame.
- * Assumption: boards have pairwise-distinct answers (Quordle-family rule);
- * used only for the boards>guesses prune.
+ * Exact expected-value search over the joint endgame. It maximizes the chance to solve every board. With more boards
+ * than guesses left that chance is zero (their answers differ), so then it maximizes the expected number of solved boards.
  */
 export function endgameSearch(
   boardCands: string[][],
@@ -31,13 +31,13 @@ export function endgameSearch(
   let clock = 0
   const done = allGreen(dict.wordLength)
   const memo = new Map<string, Value>()
+  const lost = boardCands.filter((b) => b.length > 0).length > guessesLeft
 
   // Guess pool: all remaining candidates + top entropy probes (computed once at root).
   const candidateUnion = [...new Set(boardCands.flat())]
-  const merged = candidateUnion
-  const mergedWeights = weightsFor(merged, dict)
+  const weights = weightsFor(candidateUnion, dict)
   const probes = dict.words
-    .map((w, i) => ({ w, i, h: entropyOf(w, merged, mergedWeights) }))
+    .map((w, i) => ({ w, i, h: entropyOf(w, candidateUnion, weights) }))
     .sort((a, b) => b.h - a.h || a.i - b.i)
     .slice(0, ROOT_PROBES)
     .map((x) => x.w)
@@ -57,8 +57,8 @@ export function endgameSearch(
   }
 
   function value(boards: string[][], left: number): Value {
-    if (boards.length === 0) return { p: 1, eg: 0 }
-    if (left === 0 || boards.length > left) return { p: 0, eg: 0 }
+    if (boards.length === 0) return { p: lost ? 0 : 1, eg: 0 }
+    if (left === 0 || (!lost && boards.length > left)) return { p: 0, eg: 0 }
     const key = `${left}|${boards.map((b) => b.join(',')).sort().join(';')}`
     const hit = memo.get(key)
     if (hit) return hit
@@ -86,18 +86,18 @@ export function endgameSearch(
       // Walk the cartesian product of per-board outcomes.
       let p = 0
       let eg = 0
-      const walk = (bi: number, prob: number, next: string[][]): void => {
+      const walk = (bi: number, prob: number, next: string[][], solved = 0): void => {
         if (bi === parts.length) {
           tick()
           const sub = value(next, left - 1)
-          p += prob * sub.p
+          p += prob * (lost ? solved + sub.p : sub.p)
           eg += prob * (1 + sub.eg)
           return
         }
         for (const [pattern, subset] of parts[bi].entries) {
           const pr = prob * (subset.length / parts[bi].size)
-          if (pattern === done) walk(bi + 1, pr, next)
-          else walk(bi + 1, pr, [...next, subset])
+          if (pattern === done) walk(bi + 1, pr, next, solved + 1)
+          else walk(bi + 1, pr, [...next, subset], solved)
         }
       }
       walk(0, 1, [])
@@ -111,7 +111,8 @@ export function endgameSearch(
   try {
     const boards = boardCands.filter((b) => b.length > 0)
     if (boards.length === 0) return null
-    return bestGuess(boards, guessesLeft)
+    const best = bestGuess(boards, guessesLeft)
+    return lost ? { ...best, winProb: 0 } : best
   } catch (e) {
     if (e instanceof Timeout) return null
     throw e

@@ -1,4 +1,4 @@
-#wordsolv-dict v1 en 8 3500
+#wordsolv-dict v1 en 8 3557
 anything
 happened
 remember
@@ -108,6 +108,7 @@ whenever
 property
 received
 handsome
+saturday
 recently
 expected
 medicine
@@ -157,6 +158,7 @@ properly
 directly
 stranger
 presence
+internet
 monsieur
 precious
 material
@@ -216,6 +218,7 @@ basement
 transfer
 cheating
 sandwich
+thursday
 baseball
 believes
 customer
@@ -396,6 +399,7 @@ assuming
 guardian
 immunity
 priority
+november
 conflict
 concerns
 holidays
@@ -427,6 +431,7 @@ adorable
 floating
 insisted
 operator
+december
 roommate
 giggling
 hercules
@@ -521,6 +526,7 @@ sympathy
 pounding
 economic
 dreadful
+february
 whimpers
 subjects
 forgiven
@@ -2170,6 +2176,7 @@ marquise
 withheld
 reciting
 valencia
+firewall
 conserve
 silicone
 smacking
@@ -2200,6 +2207,7 @@ bisexual
 pointers
 relocate
 tricking
+popsicle
 liberals
 financed
 withered
@@ -3284,6 +3292,7 @@ coupling
 rednecks
 lynching
 hamsters
+soulmate
 mingling
 collared
 foursome
@@ -3490,15 +3499,63 @@ crapping
 flailing
 excesses
 peekaboo
-entwined
-primrose
-roughing
-rerouted
-syllabus
-nuptials
-bulldogs
-repaying
-backroom
+playroom
+ceramics
+literate
+songbird
+cilantro
+bottling
+airliner
+phrasing
+locality
+redesign
+kilogram
+turmeric
+notation
+dividend
+retailer
+teriyaki
+nutrient
+bookmark
+daffodil
+gratuity
+borrower
+honeybee
+sprinter
+anteater
+footstep
+birdcage
+downturn
+honeydew
+snowplow
+macaroon
+achiever
+bakeware
+birdbath
+boatyard
+cornmeal
+crewmate
+cytokine
+dilution
+earmuffs
+engraver
+ethernet
+fedelini
+footrest
+grandmom
+handrail
+headrest
+kielbasa
+landform
+lawmaker
+marketer
+omnivore
+populist
+recliner
+shoehorn
+snowsuit
+sparerib
+tabletop
 aardvark
 aardwolf
 aasvogel
@@ -3656,7 +3713,6 @@ acetonic
 acetoxyl
 acetylic
 achenial
-achiever
 achieves
 achillea
 achiness
@@ -3939,7 +3995,6 @@ airheads
 airholes
 airiness
 airlifts
-airliner
 airmails
 airparks
 airplays
@@ -4328,7 +4383,6 @@ answerer
 antacids
 antalgic
 antbears
-anteater
 antecede
 antedate
 antefixa
@@ -4951,6 +5005,7 @@ backlogs
 backmost
 backouts
 backrest
+backroom
 backrush
 backsaws
 backsets
@@ -5697,8 +5752,6 @@ biradial
 biramose
 biramous
 birching
-birdbath
-birdcage
 birdcall
 birdfarm
 birdings
@@ -5928,7 +5981,6 @@ boatlike
 boatload
 boatsman
 boatsmen
-boatyard
 bobbinet
 bobbling
 bobeches
@@ -6019,7 +6071,6 @@ bookfuls
 booklets
 booklice
 booklore
-bookmark
 bookrack
 bookrest
 boomiest
@@ -6048,7 +6099,6 @@ boringly
 borneols
 bornites
 boroughs
-borrower
 borsches
 borschts
 borstals
@@ -6080,7 +6130,6 @@ botryoid
 botryose
 botrytis
 bottlers
-bottling
 bottomed
 bottomer
 bottomry
@@ -6420,6 +6469,7 @@ bulkages
 bulkiest
 bullaces
 bullbats
+bulldogs
 bulldoze
 bulleted
 bullfrog
@@ -7118,7 +7168,6 @@ cephalic
 cephalin
 cepheids
 ceramals
-ceramics
 ceramist
 cerastes
 ceratins
@@ -7507,7 +7556,6 @@ cicisbei
 cicisbeo
 cicorees
 cigarets
-cilantro
 ciliated
 ciliates
 cimbalom
@@ -8233,7 +8281,6 @@ cornices
 corniche
 cornicle
 corniest
-cornmeal
 cornpone
 cornrows
 cornuses
@@ -8486,7 +8533,6 @@ crevasse
 creviced
 crevices
 crewless
-crewmate
 crewneck
 cribbage
 cribbers
@@ -8808,7 +8854,6 @@ cystoids
 cytaster
 cytidine
 cytogeny
-cytokine
 cytology
 cytosine
 cytosols
@@ -8830,7 +8875,6 @@ dadaists
 daddling
 daemonic
 daffiest
-daffodil
 daftness
 daggered
 daggling
@@ -9514,7 +9558,6 @@ dilemmic
 diluents
 diluters
 diluting
-dilution
 dilutive
 dilutors
 diluvial
@@ -9715,7 +9758,6 @@ diverged
 diverges
 diverter
 divested
-dividend
 dividers
 dividual
 divinely
@@ -9873,7 +9915,6 @@ downsize
 downtick
 downtime
 downtrod
-downturn
 downwash
 downwind
 dowsabel
@@ -10143,7 +10184,6 @@ earlobes
 earlocks
 earlship
 earmarks
-earmuffs
 earnests
 earphone
 earshots
@@ -10526,7 +10566,6 @@ engrafts
 engrails
 engrains
 engramme
-engraver
 engraves
 enhaloed
 enhaloes
@@ -10630,6 +10669,7 @@ entresol
 entropic
 entrusts
 entryway
+entwined
 entwines
 entwists
 enuresis
@@ -11840,12 +11880,10 @@ footpace
 footpads
 footpath
 footrace
-footrest
 footrope
 footsies
 footslog
 footsore
-footstep
 footwall
 footways
 footworn
@@ -12879,7 +12917,6 @@ grassily
 grassing
 gratinee
 gratings
-gratuity
 graupels
 gravamen
 graveled
@@ -13273,7 +13310,6 @@ handloom
 handmaid
 handoffs
 handpick
-handrail
 handsaws
 handsels
 handsets
@@ -13436,7 +13472,6 @@ headmost
 headnote
 headpins
 headrace
-headrest
 headroom
 headsail
 headsets
@@ -13779,9 +13814,7 @@ honchoed
 hondling
 honester
 honewort
-honeybee
 honeybun
-honeydew
 honeyful
 honeying
 honorand
@@ -14939,7 +14972,6 @@ kidnaped
 kidnapee
 kidnaper
 kidskins
-kielbasa
 kielbasi
 kielbasy
 kiesters
@@ -14953,7 +14985,6 @@ kilobase
 kilobaud
 kilobits
 kilobyte
-kilogram
 kilomole
 kilorads
 kilotons
@@ -15210,7 +15241,6 @@ lancelet
 lanceted
 lanciers
 landfall
-landform
 landgrab
 landlers
 landless
@@ -15328,7 +15358,6 @@ lavishly
 lavrocks
 lawbooks
 lawgiver
-lawmaker
 lawyered
 lawyerly
 laxation
@@ -15640,7 +15669,6 @@ listable
 listless
 litanies
 literals
-literate
 literati
 litharge
 lithemia
@@ -15696,7 +15724,6 @@ localise
 localism
 localist
 localite
-locality
 localize
 locaters
 locative
@@ -15899,7 +15926,6 @@ lysosome
 lysozyme
 macadams
 macaques
-macaroon
 maccabaw
 maccaboy
 maccoboy
@@ -16121,7 +16147,6 @@ marjoram
 markdown
 markedly
 marketed
-marketer
 markhoor
 markhors
 marksmen
@@ -17582,7 +17607,6 @@ notarial
 notaries
 notarize
 notating
-notation
 notchers
 notching
 notecase
@@ -17641,6 +17665,7 @@ nummular
 numskull
 nunataks
 nunchaku
+nuptials
 nursings
 nursling
 nurtural
@@ -17655,7 +17680,6 @@ nutgrass
 nuthatch
 nutmeats
 nutpicks
-nutrient
 nutsedge
 nutsiest
 nuttiest
@@ -17843,7 +17867,6 @@ omniarch
 omniform
 omnimode
 omnivora
-omnivore
 omophagy
 omphalos
 onanisms
@@ -19205,7 +19228,6 @@ photonic
 photopia
 photopic
 photoset
-phrasing
 phratral
 phratric
 phreatic
@@ -19497,7 +19519,6 @@ playless
 playlets
 playlike
 playpens
-playroom
 playsuit
 playwear
 pleached
@@ -19746,7 +19767,6 @@ popovers
 poppling
 populate
 populism
-populist
 populous
 porkiest
 porkpies
@@ -20094,6 +20114,7 @@ primmest
 primming
 primness
 primping
+primrose
 primulas
 primuses
 principe
@@ -20916,7 +20937,6 @@ reclames
 reclasps
 recleans
 reclined
-recliner
 reclines
 reclothe
 recluses
@@ -20973,7 +20993,6 @@ redemand
 redenied
 redenies
 redeploy
-redesign
 redhorse
 redialed
 redigest
@@ -21335,6 +21354,7 @@ repassed
 repasses
 repasted
 repaving
+repaying
 repealed
 repealer
 repeater
@@ -21415,6 +21435,7 @@ rerising
 rerolled
 reroller
 reroofed
+rerouted
 reroutes
 resaddle
 resailed
@@ -21553,7 +21574,6 @@ retacked
 retackle
 retagged
 retailed
-retailer
 retailor
 retakers
 retaking
@@ -21958,6 +21978,7 @@ roughens
 roughers
 roughest
 roughhew
+roughing
 roughish
 roughleg
 rouilles
@@ -23022,7 +23043,6 @@ shoddier
 shoddies
 shoddily
 shoebill
-shoehorn
 shoeless
 shoepack
 shoepacs
@@ -23614,10 +23634,8 @@ snowlike
 snowmelt
 snowmold
 snowpack
-snowplow
 snowshed
 snowshoe
-snowsuit
 snubbers
 snubbier
 snubbing
@@ -23736,7 +23754,6 @@ sonarman
 sonarmen
 sonatina
 sonatine
-songbird
 songbook
 songfest
 songless
@@ -23844,7 +23861,6 @@ spanners
 spanning
 spanworm
 sparable
-sparerib
 spargers
 sparging
 sparkers
@@ -24050,7 +24066,6 @@ springal
 springed
 springes
 sprinted
-sprinter
 spritzed
 spritzer
 spritzes
@@ -25001,6 +25016,7 @@ syenites
 syenitic
 syllabic
 syllabub
+syllabus
 sylphids
 sylphish
 sylvatic
@@ -25073,7 +25089,6 @@ tableaus
 tableaux
 tableful
 tableted
-tabletop
 tabooing
 tabooley
 taborers
@@ -25388,7 +25403,6 @@ terbiums
 tercelet
 terebene
 tergites
-teriyaki
 termitic
 termless
 termtime
@@ -26284,7 +26298,6 @@ turgency
 turgidly
 turgites
 turistas
-turmeric
 turmoils
 turnable
 turncoat

@@ -1,7 +1,7 @@
 # Dictionary sources
 
 Raw word lists vendored under `dict/raw/` on 2026-07-18 by `dict/download.sh`.
-Compiled into `dict/assets/<lang>-<len>.txt` by `dict/build.ts`. Checksums of
+Compiled into `dict/assets/<lang>-<len>.txt` by `dict/build.ts`. Our own lists are at the end of this page. Checksums of
 the raw files as downloaded are recorded in `dict/raw/checksums.txt`.
 
 ## 1. ENABLE1 (English word list)
@@ -68,6 +68,13 @@ the raw files as downloaded are recorded in `dict/raw/checksums.txt`.
 - What we derive: base vocabulary (valid-word universe) for Russian, all
   lengths. Filtered to lengths 4-8, normalized (lowercased, ё→е, `[а-я]+`
   only after normalization).
+
+## 5. Our own lists
+
+- `ru_extra.txt` (200 words) and `en_extra.txt` (226 words): words that are answers in the real games but were missing from
+  the lists above, or were ranked as unlikely. Found by comparing our dictionaries with the answers of the games.
+- `ru_refused.txt` (43 words): words of the Russian list that the game «Квордли» does not accept. They go to the end of
+  the dictionary and are suggested only when nothing else fits.
 
 ## Attribution
 

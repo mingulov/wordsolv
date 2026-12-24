@@ -9,7 +9,7 @@ import { certainColours, deadLetters } from '../state/position'
 import { canPastePicture, pastePictures, usePastedPictures } from '../state/pictures'
 import { loadSession, saveSession } from '../state/sessionStore'
 import { openingsKey } from '../state/settingsStore'
-import { dictUrlFor, m0UrlFor, m1UrlFor, type Session } from '../state/types'
+import type { Session } from '../state/types'
 import { useAutosave } from '../state/useAutosave'
 import { useSolver } from '../worker/useSolver'
 import { AboutDialog } from './AboutDialog'
@@ -69,7 +69,7 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
   // An answer can belong to an older position, for example right after Undo: never use its board data then.
   const current = replyState === state ? reply : null
 
-  const request = (): void => requestSuggest(state, 'lite', dictUrlFor(state), m0UrlFor(state), m1UrlFor(state))
+  const request = (): void => requestSuggest(state)
   useEffect(() => {
     if (painting !== null || replyState === state) return
     const h = setTimeout(request, state.guesses.length === 0 ? 0 : SUGGEST_DEBOUNCE_MS)
@@ -274,7 +274,7 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
           </ul>
         </Sheet>
       )}
-      {dialog === 'quality' && <QualitySheet ratings={reply?.ratings.slice(0, state.guesses.length) ?? []} onClose={() => setDialog(null)} />}
+      {dialog === 'quality' && <QualitySheet ratings={state.guesses.length === 0 ? [] : current?.ratings ?? null} onClose={() => setDialog(null)} />}
       {dialog === 'openings' && <OpeningsSheet game={state} onClose={() => setDialog(null)} />}
       {dialog === 'io' && <ImportExportDialog session={ui.session} onClose={() => setDialog(null)} onImported={onImported} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}

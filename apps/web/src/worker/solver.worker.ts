@@ -1,40 +1,48 @@
 /// <reference lib="webworker" />
 import {
-  buildPatternTable, defaultOptions, dictHashOf, findContradictions, parseDictAsset, parseMove0, parseMove1, rateGuessRow,
-  suggest, suggestRepairs, unknownWords,
-  type Dictionary, type GuessRating, type Move1Book, type OpeningBook, type PatternTable,
+  defaultOptions, dictHashOf, findContradictions, parseDictAsset, parseMove0, rateGuessRow, suggest, suggestRepairs, unknownWords,
+  type Dictionary, type GuessRating, type OpeningBook,
 } from '@wordsolv/solver-core'
 import type { SuggestRequest, WorkerReply } from './protocol'
 import { ratingRowKey } from './ratingKey'
 
+const LOAD_TIMEOUT_MS = 30_000
+const opts = defaultOptions()
 const dicts = new Map<string, Dictionary>()
-const tables = new Map<string, PatternTable | null>()
+/** null: the book does not belong to this dictionary. */
 const books = new Map<string, OpeningBook | null>()
 const ratingsCache = new Map<string, GuessRating | null>()
 let latest = 0
-const queue: SuggestRequest[] = []
+let waiting: SuggestRequest | null = null
 let running = false
 
 self.onmessage = (e: MessageEvent<SuggestRequest>) => {
   latest = Math.max(latest, e.data.id)
-  queue.push(e.data)
+  waiting = e.data // only the newest position matters
   if (!running) void drain()
 }
 
-function post(reply: WorkerReply): void {
-  self.postMessage(reply)
-}
+const post = (reply: WorkerReply): void => self.postMessage(reply)
 
 class LoadError extends Error {}
+class Outdated extends Error {}
+
+/** Let newer messages in, and stop if there is one. */
+async function breathe(id: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve))
+  if (id < latest) throw new Outdated()
+}
 
 async function drain(): Promise<void> {
   running = true
-  while (queue.length > 0) {
-    const req = queue.shift()!
-    if (req.id < latest) continue // stale request: a newer one is queued
+  while (waiting) {
+    const req = waiting
+    waiting = null
     try {
+      await breathe(req.id)
       await handle(req)
     } catch (err) {
+      if (err instanceof Outdated) continue
       console.error(err)
       post({ id: req.id, type: 'error', message: err instanceof LoadError ? 'network' : 'engine' })
     }
@@ -42,111 +50,54 @@ async function drain(): Promise<void> {
   running = false
 }
 
-async function handle(req: SuggestRequest): Promise<void> {
-  const key = `${req.state.language}-${req.state.wordLength}`
-  let dict = dicts.get(key)
-  if (!dict) {
-    post({ id: req.id, type: 'progress', message: 'loading-dictionary' })
-    const res = await fetch(req.dictUrl).catch((e) => { throw new LoadError(String(e)) })
-    if (!res.ok) throw new LoadError(`dictionary: HTTP ${res.status}`)
-    dict = parseDictAsset(await res.text())
-    dicts.set(key, dict)
-  }
-  if (!books.has(key)) {
-    post({ id: req.id, type: 'progress', message: 'loading-book' })
-    books.set(key, await loadBook(req.m0Url, req.m1Url, dict))
-  }
-  const book = books.get(key) ?? null
-  const wantDeep = req.mode === 'deep'
-  if (wantDeep && !tables.has(key)) {
-    post({ id: req.id, type: 'progress', message: 'building-table' })
-    tables.set(key, buildPatternTable(dict))
-  }
-  const table = wantDeep ? (tables.get(key) ?? null) : null
-  const effectiveMode: 'deep' | 'lite' = table ? 'deep' : 'lite'
-  const result = suggest(req.state, dict, defaultOptions(effectiveMode), table, book)
-  const contradictions = result.boards.some((b) => b.candidatesLeft === 0 && b.solvedWord === null)
-    ? findContradictions(req.state, dict)
-    : []
-  let missing = 0
-  for (let row = 0; row < req.state.guesses.length; row++)
-    if (!ratingsCache.has(ratingRowKey(req.state, row))) missing++
-  if (missing > 1) post({ id: req.id, type: 'progress', message: 'rating-guesses' })
-  const ratings: GuessRating[] = []
-  for (let row = 0; row < req.state.guesses.length; row++) {
-    const key = ratingRowKey(req.state, row)
-    let r: GuessRating | null
-    if (ratingsCache.has(key)) {
-      r = ratingsCache.get(key)!
-    } else {
-      r = rateGuessRow(req.state, row, dict, defaultOptions(effectiveMode), table, book)
-      if (ratingsCache.size >= 500) ratingsCache.clear() // crude bound; sessions never near it
-      ratingsCache.set(key, r)
-    }
-    if (r === null) break
-    ratings.push(r)
-  }
-  const repairs = contradictions.length > 0 ? suggestRepairs(req.state, dict) : []
-  post({
-    id: req.id,
-    type: 'result',
-    result,
-    effectiveMode,
-    contradictions,
-    unknownGuesses: unknownWords(req.state, dict),
-    ratings,
-    repairs,
-  })
+async function download(url: string): Promise<Response> {
+  const res = await fetch(url, { signal: AbortSignal.timeout(LOAD_TIMEOUT_MS) }).catch((e) => { throw new LoadError(String(e)) })
+  if (!res.ok) throw new LoadError(`${url}: HTTP ${res.status}`)
+  return res
 }
 
-/**
- * Fetches the move-0 book and, when this config has one, the move-1 book asset
- * (served gzipped as `<lang>-<len>.m1.bin.gz`). Any failure — 404, stale
- * dictHash, no DecompressionStream — degrades to the live path.
- */
-async function loadBook(m0Url: string, m1Url: string | null, dict: Dictionary): Promise<OpeningBook | null> {
-  let move0: Float64Array | null = null
-  try {
-    const res = await fetch(m0Url)
-    if (res.ok) move0 = parseMove0(await res.arrayBuffer(), dict)
-  } catch {
-    move0 = null
-  }
-  if (!move0) return null
-
-  let move1: Move1Book | null = null
-  if (m1Url) {
+/** The precomputed scores of the empty board. They only save time, so a failure is no error; it is tried again next time. */
+async function loadBook(key: string, url: string, dict: Dictionary): Promise<OpeningBook | null> {
+  if (!books.has(key)) {
     try {
-      const res = await fetch(m1Url)
-      if (res.ok) {
-        const buf = await res.arrayBuffer()
-        // Whether this buffer is still gzipped depends on the host, not on us:
-        // a CDN/server that serves *.m1.bin.gz with `Content-Encoding: gzip`
-        // makes the browser transparently decompress the body before we ever
-        // see it, in which case `DecompressionStream('gzip')` would throw on
-        // the already-plain bytes (and there's no way to detect that ahead of
-        // time from headers here). So sniff the actual bytes instead of
-        // assuming: a real gzip stream always starts with the magic 0x1f 0x8b.
-        // Only decompress — and only require DecompressionStream — on that
-        // branch; an already-decompressed payload is handed to parseMove1
-        // as-is. parseMove1 validates its own "WSM1" magic/version/dictHash
-        // and returns null (never throws) on any mismatch, so a wrong guess
-        // here just degrades like any other move-1 failure. Do not
-        // "simplify" this back to unconditional decompression.
-        const bytes = new Uint8Array(buf)
-        const isGzip = bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b
-        if (isGzip) {
-          if (typeof DecompressionStream !== 'undefined') {
-            const stream = new Response(buf).body!.pipeThrough(new DecompressionStream('gzip'))
-            move1 = parseMove1(await new Response(stream).arrayBuffer(), dict)
-          }
-        } else {
-          move1 = parseMove1(buf, dict)
-        }
-      }
+      const move0 = parseMove0(await (await download(url)).arrayBuffer(), dict)
+      books.set(key, move0 && { dictHash: dictHashOf(dict), move0 })
     } catch {
-      move1 = null
+      return null
     }
   }
-  return { dictHash: dictHashOf(dict), move0, move1 }
+  return books.get(key)!
+}
+
+async function handle({ id, state, dictUrl, m0Url }: SuggestRequest): Promise<void> {
+  const key = `${state.language}-${state.wordLength}`
+  let dict = dicts.get(key)
+  if (!dict) {
+    post({ id, type: 'progress', message: 'loading-dictionary' })
+    const text = await (await download(dictUrl)).text().catch((e) => { throw new LoadError(String(e)) })
+    dict = parseDictAsset(text)
+    dicts.set(key, dict)
+  }
+  const book = state.guesses.length === 0 ? await loadBook(key, m0Url, dict) : null
+  const result = suggest(state, dict, opts, book)
+  const stuck = result.boards.some((b) => b.candidatesLeft === 0 && b.solvedWord === null)
+  post({ id, type: 'result', result, contradictions: stuck ? findContradictions(state, dict) : [], unknownGuesses: unknownWords(state, dict) })
+
+  await breathe(id)
+  const repairs = stuck ? suggestRepairs(state, dict) : []
+  const ratings: GuessRating[] = []
+  for (let row = 0; row < state.guesses.length; row++) {
+    const rowKey = ratingRowKey(state, row)
+    let rating = ratingsCache.get(rowKey)
+    if (rating === undefined) {
+      await breathe(id)
+      rating = rateGuessRow(state, row, dict, opts, row === 0 ? await loadBook(key, m0Url, dict) : null)
+      if (ratingsCache.size >= 500) ratingsCache.clear() // crude bound; one game never gets near it
+      ratingsCache.set(rowKey, rating)
+    }
+    if (rating === null) break
+    ratings.push(rating)
+  }
+  await breathe(id)
+  post({ id, type: 'details', ratings, repairs })
 }

@@ -10,7 +10,7 @@ import { defaultOptions, newGame, type Language } from './types'
 // Whole games with fixed answers: any change to a dictionary, a scoring constant or the endgame search
 // changes some guess here. If the change is intended, run "npx vitest run -u" and read the diff.
 // No wall clock: only the node budget may end a search, so a slow machine plays the same games.
-const opts = { ...defaultOptions('lite'), timeBudgetMs: Infinity }
+const opts = { ...defaultOptions(), timeBudgetMs: Infinity }
 
 it.each([
   ['ru', 5, 4, 6],

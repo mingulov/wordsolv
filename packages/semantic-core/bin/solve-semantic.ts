@@ -54,15 +54,15 @@ try {
 const ladder = ladderAsset.probes
 
 let state
-let warnings: string[]
+let ignored: string[]
 try {
-  ;({ state, warnings } = parsePaste(gameText, providerId))
+  ;({ state, ignored } = parsePaste(gameText, providerId))
 } catch (e) {
   const message = e instanceof Error ? e.message : String(e)
   console.error(`could not parse "${file}": ${message}`)
   process.exit(1)
 }
-for (const w of warnings) console.error(`warning: ${w}`)
+for (const line of ignored) console.error(`ignored line ${line}`)
 
 const result = suggest({
   state,

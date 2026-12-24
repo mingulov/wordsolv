@@ -1,4 +1,4 @@
-#wordsolv-dict v1 en 5 3500
+#wordsolv-dict v1 en 5 3523
 there
 right
 about
@@ -964,6 +964,7 @@ lions
 forty
 brass
 sworn
+email
 tasty
 label
 eager
@@ -1674,6 +1675,7 @@ ivory
 gears
 trend
 chump
+cyber
 aging
 mango
 sonar
@@ -1873,6 +1875,7 @@ rigid
 maxim
 boils
 giddy
+ramen
 imply
 biker
 prone
@@ -2427,6 +2430,7 @@ prude
 repel
 genoa
 warts
+manga
 nerdy
 gulls
 widen
@@ -2560,6 +2564,7 @@ frisk
 taint
 jails
 leary
+admin
 renal
 clasp
 sutra
@@ -3290,8 +3295,10 @@ spiel
 hulks
 curvy
 froth
+bicep
 savin
 coles
+inbox
 blips
 vamps
 razed
@@ -3466,6 +3473,7 @@ skimp
 arias
 sulky
 genus
+login
 duchy
 tucks
 facet
@@ -3491,14 +3499,29 @@ macro
 ricks
 mange
 spake
-hiker
-canny
-locos
-tushy
-swaps
-whizz
-aegis
-paced
+bloat
+droop
+reuse
+pilaf
+ficus
+abled
+agave
+blurb
+broil
+debug
+embed
+endow
+foamy
+gusty
+halve
+macaw
+mochi
+mossy
+payee
+payer
+penne
+rower
+tapir
 aahed
 aalii
 abaca
@@ -3558,6 +3581,7 @@ adyta
 adzes
 aecia
 aedes
+aegis
 aeons
 aerie
 afars
@@ -3568,7 +3592,6 @@ agama
 agape
 agars
 agate
-agave
 agaze
 agene
 agers
@@ -4001,7 +4024,6 @@ blets
 blimy
 blini
 blite
-bloat
 blocs
 bloop
 blots
@@ -4012,7 +4034,6 @@ bluer
 bluet
 bluey
 blume
-blurb
 blurs
 blype
 boart
@@ -4096,7 +4117,6 @@ brigs
 brims
 brins
 brios
-broil
 brome
 bromo
 broos
@@ -4189,6 +4209,7 @@ caned
 caner
 canid
 canna
+canny
 canso
 canto
 cants
@@ -4558,7 +4579,6 @@ deary
 deash
 deave
 debar
-debug
 debye
 decal
 decos
@@ -4734,7 +4754,6 @@ dribs
 drily
 dript
 droit
-droop
 dropt
 dross
 drouk
@@ -4837,7 +4856,6 @@ elute
 elver
 embar
 embay
-embed
 embow
 emeer
 emend
@@ -4849,7 +4867,6 @@ emyde
 emyds
 enate
 ender
-endow
 endue
 ennui
 enoki
@@ -4993,7 +5010,6 @@ fices
 fiche
 fichu
 ficin
-ficus
 fidge
 fidos
 fiefs
@@ -5055,7 +5071,6 @@ flyby
 flyte
 foals
 foams
-foamy
 foehn
 fogey
 fogie
@@ -5379,7 +5394,6 @@ gursh
 gurus
 gushy
 gussy
-gusty
 gutta
 gutty
 guyed
@@ -5420,7 +5434,6 @@ halms
 halos
 halts
 halva
-halve
 hamal
 hames
 hance
@@ -5492,6 +5505,7 @@ hexyl
 hided
 hider
 hight
+hiker
 hikes
 hilar
 hillo
@@ -6056,6 +6070,7 @@ loath
 lobar
 lobed
 lochs
+locos
 locum
 locus
 loden
@@ -6144,7 +6159,6 @@ lytic
 lytta
 maars
 mabes
-macaw
 maced
 macer
 maces
@@ -6325,7 +6339,6 @@ morro
 morts
 mosks
 mosso
-mossy
 moste
 mosts
 motes
@@ -6658,6 +6671,7 @@ oxlip
 oxter
 oyers
 pacas
+paced
 pacer
 pacha
 pacts
@@ -6726,8 +6740,6 @@ pawer
 pawky
 pawls
 paxes
-payee
-payer
 payor
 peage
 peags
@@ -6760,7 +6772,6 @@ pends
 penes
 pengo
 penna
-penne
 penni
 peons
 pepla
@@ -6799,7 +6810,6 @@ piked
 piker
 pikes
 pikis
-pilaf
 pilau
 pilaw
 pilea
@@ -7169,7 +7179,6 @@ retem
 retia
 retie
 retry
-reuse
 revet
 rewan
 rewax
@@ -7249,7 +7258,6 @@ roven
 roves
 rowel
 rowen
-rower
 rowth
 ruana
 rubes
@@ -7813,6 +7821,7 @@ swags
 swail
 swale
 swang
+swaps
 sward
 sware
 swarf
@@ -7869,7 +7878,6 @@ tangs
 tanka
 tanto
 taper
-tapir
 tapis
 tardo
 tared
@@ -8124,6 +8132,7 @@ tuque
 turfs
 turfy
 turps
+tushy
 tutee
 tutty
 tutus
@@ -8428,6 +8437,7 @@ whish
 whist
 whits
 whity
+whizz
 whomp
 whoof
 whops

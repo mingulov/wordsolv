@@ -26,6 +26,19 @@ describe('built dictionary assets', () => {
     expect(d.words.length).toBeLessThanOrEqual(4000)
     expect(d.words.some((w) => w.includes('ё'))).toBe(false) // ё normalized away
   })
+  it('real answers of the games come first, words that the games refuse come last', () => {
+    const raw = (name: string) => readFileSync(join(import.meta.dirname, 'raw', name), 'utf8').split('\n').filter(Boolean)
+    for (const lang of ['ru', 'en'] as const)
+      for (const word of raw(`${lang}_extra.txt`)) {
+        const d = asset(`${lang}-${word.length}.txt`)
+        expect(d.words.indexOf(word), word).toBeGreaterThanOrEqual(0)
+        expect(d.words.indexOf(word), word).toBeLessThan(d.t1Count)
+      }
+    for (const len of [4, 5, 6]) {
+      const refused = raw('ru_refused.txt').filter((w) => w.length === len)
+      expect(asset(`ru-${len}.txt`).words.slice(-refused.length).sort()).toEqual(refused.sort())
+    }
+  })
   it('t1 is frequency-ordered common words (spot check)', () => {
     const en5 = asset('en-5.txt')
     const idx = (w: string) => en5.words.indexOf(w)

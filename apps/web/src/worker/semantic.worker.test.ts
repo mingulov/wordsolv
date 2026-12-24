@@ -2,12 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseVectors, serializeVectors } from '@wordsolv/semantic-core'
 import type { SemanticReply, SemanticRequest } from './semanticProtocol'
 
-// This file is not part of the brief — the brief only exercises the worker
-// indirectly through a FakeWorker in useSemanticSolver.test.tsx, which can
-// never observe whether the *real* worker actually caches its assets or
-// guards a concurrent load, because it never runs the real semantic.worker.ts
-// module. These tests drive the real module directly, following the same
-// side-effect-import + stubbed-global pattern as solver.worker.test.ts.
+// Runs the real worker module; `self` of jsdom is `globalThis`.
 
 // --- Fixtures -------------------------------------------------------------
 
@@ -82,127 +77,116 @@ function reqFor(id: number): SemanticRequest {
   }
 }
 
-function fetchImplFor(
-  probesBody: string,
-  profilesBody: string,
-  suggestableBytes: Uint8Array = SUGGESTABLE_OK,
-): (url: string) => Promise<Response> {
-  return async (url: string): Promise<Response> => {
-    if (url === URLS.vectors) return { ok: true, arrayBuffer: async () => VEC_BYTES.buffer } as unknown as Response
-    if (url === URLS.probes) return { ok: true, text: async () => probesBody } as unknown as Response
-    if (url === URLS.profiles) return { ok: true, text: async () => profilesBody } as unknown as Response
-    if (url === URLS.suggestable) {
-      return { ok: true, arrayBuffer: async () => suggestableBytes.buffer } as unknown as Response
-    }
-    throw new Error(`unexpected fetch url ${url}`)
-  }
+/** The files by address, as the server has them. */
+const served = (patch: Partial<Record<keyof typeof URLS, string | Uint8Array>> = {}): Record<string, string | Uint8Array> => {
+  const files = { vectors: VEC_BYTES, probes: PROBES_OK, profiles: PROFILES_OK, suggestable: SUGGESTABLE_OK, ...patch }
+  return Object.fromEntries(Object.entries(files).map(([name, body]) => [URLS[name as keyof typeof URLS], body]))
+}
+const serve = (files: Record<string, string | Uint8Array>): ReturnType<typeof vi.fn> => {
+  const f = vi.fn(async (url: string) => (url in files ? new Response(files[url] as BodyInit) : new Response('', { status: 404 })))
+  vi.stubGlobal('fetch', f)
+  return f
 }
 
-// --- postMessage capture ---------------------------------------------------
-//
-// `vi.resetModules()` + a fresh dynamic import per test gives each test its
-// own module-scoped `loaded`/`loading`/`latest` state (the same three
-// variables a real, freshly-constructed Worker would start with), so tests
-// that need a clean cache (the mismatch/unknown-provider cases) are never
-// contaminated by an earlier test's successful load.
+/** A small stand-in for the browser's cache storage. */
+class FakeCache {
+  files = new Map<string, Response>()
+  key = (r: string | { url: string }): string => new URL(typeof r === 'string' ? r : r.url, location.href).href
+  match = async (r: string): Promise<Response | undefined> => this.files.get(this.key(r))?.clone()
+  put = async (r: string, res: Response): Promise<void> => { this.files.set(this.key(r), res) }
+  delete = async (r: string | { url: string }): Promise<boolean> => this.files.delete(this.key(r))
+  keys = async (): Promise<{ url: string }[]> => [...this.files.keys()].map((url) => ({ url }))
+}
 
 let posted: SemanticReply[]
-let waiters: Map<number, (r: SemanticReply) => void>
+let store: FakeCache
 
-function isFinal(r: SemanticReply): boolean {
-  return r.result !== undefined || r.error !== undefined
+/** A new worker, as after opening the app again. */
+async function restart(): Promise<void> {
+  vi.resetModules()
+  await import('./semantic.worker')
 }
-
-function waitForFinal(id: number): Promise<SemanticReply> {
-  const existing = posted.find((r) => r.id === id && isFinal(r))
-  if (existing) return Promise.resolve(existing)
-  return new Promise((resolve) => waiters.set(id, resolve))
-}
-
-async function send(req: SemanticRequest): Promise<SemanticReply> {
-  const done = waitForFinal(req.id)
-  self.onmessage?.(new MessageEvent('message', { data: req }))
-  return done
+const start = (id: number): void => self.onmessage?.(new MessageEvent('message', { data: reqFor(id) }))
+const final = (id: number): SemanticReply | undefined => posted.find((r) => r.id === id && !('loaded' in r))
+async function send(id: number): Promise<SemanticReply> {
+  start(id)
+  await vi.waitFor(() => expect(final(id)).toBeDefined())
+  return final(id)!
 }
 
 beforeEach(async () => {
-  vi.resetModules()
   posted = []
-  waiters = new Map()
-  vi.stubGlobal('postMessage', (reply: SemanticReply) => {
-    posted.push(reply)
-    if (isFinal(reply)) waiters.get(reply.id)?.(reply)
-  })
-  await import('./semantic.worker')
+  store = new FakeCache()
+  vi.stubGlobal('postMessage', (reply: SemanticReply) => { posted.push(reply) })
+  vi.stubGlobal('caches', { open: async () => store })
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  await restart()
 })
-
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
 })
 
-describe('semantic.worker asset caching', () => {
-  it('fetches the vector/probe/profile assets only once, reusing them for a later request', async () => {
-    const fetchSpy = vi.fn(fetchImplFor(PROBES_OK, PROFILES_OK))
-    vi.stubGlobal('fetch', fetchSpy)
-
-    const r1 = await send(reqFor(1))
-    expect(r1.error).toBeUndefined()
-    expect(r1.result?.suggestions.length).toBeGreaterThan(0)
-
-    const r2 = await send(reqFor(2))
-    expect(r2.error).toBeUndefined()
-
-    // One fetch per asset (vectors, probes, profiles, suggestable) — NOT one per request.
-    // A worker that re-fetched per request would call this 8 times here.
-    expect(fetchSpy).toHaveBeenCalledTimes(4)
+describe('loading', () => {
+  it('downloads every file once, also for requests that arrive meanwhile, and reports progress', async () => {
+    const fetched = serve(served())
+    start(1)
+    expect(await send(2)).toMatchObject({ result: { suggestions: expect.arrayContaining([expect.anything()]) } })
+    await send(3)
+    expect(fetched).toHaveBeenCalledTimes(4)
+    expect(posted).toContainEqual({ id: 2, loaded: 0 }) // at once: a slow connection must not look like thinking
+    expect(posted).toContainEqual({ id: 2, loaded: VEC_BYTES.length })
+    expect(final(1)).toBeUndefined() // outdated before it could be answered
   })
 
-  it('does not start a second fetch+parse while the first request is still loading assets (concurrency guard)', async () => {
-    let release: () => void = () => {}
-    const gate = new Promise<void>((resolve) => {
-      release = resolve
-    })
-    const respond = fetchImplFor(PROBES_OK, PROFILES_OK)
-    const fetchSpy = vi.fn(async (url: string): Promise<Response> => {
-      await gate // held open until the test releases it
-      return respond(url)
-    })
-    vi.stubGlobal('fetch', fetchSpy)
-
-    const doneB = waitForFinal(11)
-    // Both dispatched before either asset fetch resolves.
-    self.onmessage?.(new MessageEvent('message', { data: reqFor(10) }))
-    self.onmessage?.(new MessageEvent('message', { data: reqFor(11) }))
-    release()
-    const replyB = await doneB
-
-    expect(replyB.error).toBeUndefined()
-    expect(replyB.result?.suggestions.length).toBeGreaterThan(0)
-    // Still exactly 4 fetch calls: the second request must not have started
-    // its own load while the first was in flight.
-    expect(fetchSpy).toHaveBeenCalledTimes(4)
-  })
-})
-
-describe('semantic.worker asset validation', () => {
-  it('fails loudly when the probe ladder was built against a different lexicon than the vectors', async () => {
-    vi.stubGlobal('fetch', vi.fn(fetchImplFor(PROBES_BAD_HASH, PROFILES_OK)))
-    const reply = await send(reqFor(1))
-    expect(reply.result).toBeUndefined()
-    expect(reply.error).toMatch(/does not match/)
+  it('needs no network the next time, and removes files of an older release', async () => {
+    store.files.set('http://localhost:3000/semantic/ru.vec.bin?old', new Response('old'))
+    const fetched = serve(served())
+    await send(1)
+    await vi.waitFor(() => expect(store.files.size).toBe(4))
+    await restart()
+    expect(await send(2)).toHaveProperty('result')
+    expect(fetched).toHaveBeenCalledTimes(4)
   })
 
-  it('fails loudly when the suggestable mask was built against a different lexicon than the vectors', async () => {
-    vi.stubGlobal('fetch', vi.fn(fetchImplFor(PROBES_OK, PROFILES_OK, SUGGESTABLE_BAD_HASH)))
-    const reply = await send(reqFor(1))
-    expect(reply.result).toBeUndefined()
-    expect(reply.error).toMatch(/does not match/)
+  it('replaces a damaged stored file', async () => {
+    await store.put(URLS.vectors, new Response('damaged'))
+    serve(served())
+    expect(await send(1)).toHaveProperty('result')
+    await vi.waitFor(async () => expect((await (await store.match(URLS.vectors))!.arrayBuffer()).byteLength).toBe(VEC_BYTES.length))
   })
 
-  it('fails loudly when the requested providerId has no matching profile', async () => {
-    vi.stubGlobal('fetch', vi.fn(fetchImplFor(PROBES_OK, PROFILES_NO_MATCH)))
-    const reply = await send(reqFor(1))
-    expect(reply.result).toBeUndefined()
-    expect(reply.error).toMatch(/unknown provider/)
+  it('works when nothing can be stored', async () => {
+    store.put = async () => { throw new Error('QuotaExceededError') }
+    serve(served())
+    expect(await send(1)).toHaveProperty('result')
+  })
+
+  it('reports a failed download and tries again with the next request', async () => {
+    const files = served()
+    serve({})
+    expect(await send(1)).toEqual({ id: 1, error: 'network' })
+    serve(files)
+    expect(await send(2)).toHaveProperty('result')
+  })
+
+  it('gives up on a download that has fallen silent', async () => {
+    vi.useFakeTimers()
+    vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => new Promise((_, reject) => {
+      signal!.addEventListener('abort', () => reject(new Error('aborted')))
+    }))
+    start(1)
+    await vi.advanceTimersByTimeAsync(25_000)
+    vi.useRealTimers()
+    expect(final(1)).toEqual({ id: 1, error: 'network' })
+  })
+
+  it.each([
+    ['the probe words', { probes: PROBES_BAD_HASH }],
+    ['the list of suitable words', { suggestable: SUGGESTABLE_BAD_HASH }],
+    ['the profile', { profiles: PROFILES_NO_MATCH }],
+  ])('refuses %s of another word list or game', async (_, patch) => {
+    serve(served(patch))
+    expect(await send(1)).toEqual({ id: 1, error: 'engine' })
   })
 })

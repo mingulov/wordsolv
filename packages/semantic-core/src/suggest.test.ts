@@ -80,6 +80,16 @@ describe('suggest', () => {
     expect(new Set(words).size).toBe(words.length)
   })
 
+  it('after ten words, the best-fitting words lead and some probe words stay', () => {
+    const vectors = pool()
+    const words = Array.from({ length: 9 }, (_, i) => ({ word: `unknown${i}`, feedback: { kind: 'rank' as const, rank: 7 } }))
+    const sources = (n: number, rejected: string[] = []): string[] =>
+      suggest({ state: state(words.slice(0, n), rejected), vectors, profile, ladder: ['w4', 'w5', 'w6', 'w7'], cache: new RankCache(vectors, 8), limit: 6 })
+        .suggestions.map((s) => s.source)
+    expect(sources(9)).toEqual(['probe', 'probe', 'probe', 'fit', 'fit', 'fit'])
+    expect(sources(9, ['refused'])).toEqual(['fit', 'fit', 'fit', 'fit', 'probe', 'probe'])
+  })
+
   it('exploits once a rank is at or below the threshold', () => {
     const r = run(state([{ word: 'w0', feedback: { kind: 'rank', rank: 2 } }]))
     expect(r.regime).toBe('exploit')

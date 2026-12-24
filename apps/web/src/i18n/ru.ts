@@ -162,7 +162,7 @@ export const ru: Record<MsgKey, string> = {
   'semantic.exploitHint': 'Эти слова близки к вашим лучшим.',
   'semantic.solved': 'Решено!',
   'semantic.unvectorised': 'мы его не знаем, на подсказки не влияет',
-  'semantic.loadingAssets': 'Загружаю языковую модель…',
+  'semantic.loading': 'Загружаю данные: {a} из {b} МБ. Это нужно один раз.',
   'semantic.error': 'Не удалось загрузить подсказки. Проверьте подключение к интернету.',
   'semantic.paste': 'Вставить из игры',
   'semantic.pasteHint': 'Скопируйте всю страницу игры и вставьте сюда. Лишний текст будет пропущен.',

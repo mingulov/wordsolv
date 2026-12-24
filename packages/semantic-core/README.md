@@ -49,12 +49,10 @@ npm run semantic:vectors   # -> dict/assets/ru.vec.bin (~27.5 MB, 86,858 words x
 npm run semantic:probes    # -> dict/assets/ru.probes.json (cold-start probe ladder, greedy max-coverage)
 ```
 
-`dict/assets/profiles.json` (provider registry — lexicon policy, `rankUniverse`,
-`priorLambda`, `priorLambdaSchedule`, `exploreThreshold` per provider) is
-**committed**, unlike the other two assets. `ru.vec.bin` and `ru.probes.json`
-are generated and gitignored, same discipline as `apps/web/public/dict/` in
-`solver-core` — if they look stale or missing, re-run the two commands above
-(in order; probes are built from the vectors).
+All files in `dict/assets` are committed, because CI does not download the 192 MB source. `profiles.json` (settings per
+game site) is written by hand. `ru.suggestable.bin` says which words may be suggested: the game refuses names,
+abbreviations and fragments. It is built by `bin/build-candidates.py` (see its first lines) from the word list, the
+recorded games and `dict/refused.txt`, and has to be rebuilt together with the vectors.
 
 - `priorLambdaSchedule` — optional, backward-compatible list of
   `{ maxObservations, lambda }` breakpoints that override `priorLambda` at low
@@ -96,27 +94,13 @@ is marked with `не найдено` (also accepts `unknown`, `not found`, `-`, 
 смартфон не найдено
 ```
 
-Blank lines and `#`-prefixed comments are ignored. A file that starts with `{`
-or `[` is parsed as JSON instead (the same shape `serializeState`/
-`parseSemanticState` round-trip: `{schemaVersion, providerId, observations,
-rejected}`), which is how `serializeState` output can be fed back in when
-feedback includes non-integer similarity scores that the plain-text grammar
-can't express.
+Blank lines and everything after a `#` are ignored. A file that starts with `{` or `[` is read as JSON, the form that
+`serializeState` writes when the feedback can't be written as whole numbers.
 
-`parsePaste` also accepts a **page dump** pasted straight off a phone: Android
-Chrome's copy action puts a word and its rank on separate lines, wrapped in
-page chrome (logo, buttons, header labels whose value is the *next* line, an
-ad footer). A single-token word line is paired with the single-token integer
-line that follows it; a label line (ends with `:` and nothing after it, e.g.
-`Игра:`) is dropped along with its dangling value line; a line that can't be
-part of a word (contains `#`, emoji, or other non-letter content) is dropped;
-a word with no following rank, or a rank with no preceding word, is dropped
-with a warning rather than a hard error — page chrome is expected, not a
-malformed guess. An exact repeat (same word, same rank — the page re-showing
-the latest guess on its own highlighted row) is dropped silently; a repeat
-with a *different* rank still warns, same as the single-line format. A hard
-error (with the usual `line N: ` prefix) is reserved for input that reads as
-a genuine, deliberate "word rank" pair with an invalid rank, e.g. `слово 0`.
+A **whole page copied on a phone** works too. There the word and its number are on two lines, between all the other text of
+the page. Labels (`Попыток:`) are skipped together with the value below them, spaces in numbers (`1 234`) are fine, and
+the same word with the same number twice is no problem. Whatever makes no sense is left out and listed in `ignored`
+("12: Основные правила"); only broken JSON is an error.
 
 Words the provider rejects and words your own guesses used are both excluded
 from future suggestions. A word you enter that the provider *scored* but that
@@ -135,11 +119,11 @@ adding public API — do not reorder it.
   `input` is `{ state, vectors, profile, ladder, cache, limit? }` (`limit`
   defaults to 10). Returns `{ regime: 'explore' | 'exploit', bestRank,
   suggestions, unvectorised }`. Switches to `'exploit'` once the best rank
-  seen is at or under `profile.exploreThreshold`; while exploring, probes lead
-  but are capped at roughly half of `limit` (rounded down, at least 1) so the
-  fit — labelled low-confidence — always has room to backfill the rest, rather
-  than being crowded out until the ladder nearly runs out.
-- **`parsePaste(text, providerId) → { state, warnings }`** / **`serializeState(state) → string`**
+  seen is at or under `profile.exploreThreshold`. Before that, some suggestions are fixed probe words that show the way
+  for any answer: they lead for the first ten words, and afterwards the best-fitting words do (see the comment and the
+  measured numbers in `suggest.ts`). Words that the optional `suggestable` mask excludes are never suggested, but they
+  count when the player typed them.
+- **`parsePaste(text, providerId) → { state, ignored }`** / **`serializeState(state) → string`**
   (`gamefile.ts`) — the tolerant importer/exporter behind the CLI's game-file
   format, described above.
 - **`parseProfiles(json) → Map<string, ProviderProfile>`** (`profile.ts`) —

@@ -5,7 +5,6 @@ import { parseDictAsset } from '../src/dictionary'
 import { entropyOf, suggestEntropy, weightsFor } from '../src/entropy'
 import { filterCandidates } from '../src/filter'
 import { scoreGuess } from '../src/pattern'
-import { buildPatternTable } from '../src/patternTable'
 import { djb2, mulberry32 } from '../src/random'
 import { simulateGames, type Suggester } from '../src/simulate'
 import { suggest } from '../src/solver'
@@ -31,8 +30,7 @@ for (const config of configs) {
   const dict = parseDictAsset(
     readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', `${lang}-${lenS}.txt`), 'utf8'),
   )
-  const opts = defaultOptions('deep')
-  const table = buildPatternTable(dict)
+  const opts = defaultOptions()
   // disableOpeners: true so every evaluation run below (baseline, variants, incumbent) is
   // structurally immune to openers.json at EVERY turn, not just the forced-opener turns. Without
   // this, evalSeq only forces `seq.length` turns via simOpts.forcedOpeners (see simulate.ts's
@@ -48,12 +46,11 @@ for (const config of configs) {
   // real games never rely on Phase 1 beyond the forced prefix either — disabling it here changes
   // nothing about what's being measured, only removes a way that measurement could be corrupted.
   const evalOpts = { ...opts, disableOpeners: true }
-  const suggester: Suggester = (st, d) => suggest(st, d, evalOpts, table)
+  const suggester: Suggester = (st, d) => suggest(st, d, evalOpts)
 
-  // The true live first move for this config: multi-board deep-mode entropy (2-ply),
-  // seeded exactly as src/solver.ts seeds it ('main'), for use as a zero-strength-change fallback.
+  // The true live first move for this config, for use as a zero-strength-change fallback.
   const fresh = newGame(lang as Language, Number(lenS), boards)
-  const liveFirst = suggestEntropy(fresh, dict, opts, table, 'main')[0].word
+  const liveFirst = suggestEntropy(fresh, dict, opts)[0].word
 
   // Steps 1-2: fresh-entropy ranking over T1 answers; o1 = top 4, probe pool = top 500.
   const t1 = dict.words.slice(0, dict.t1Count)
