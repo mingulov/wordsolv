@@ -26,10 +26,9 @@ async function openControlled(page: Page): Promise<void> {
 
 /** RU 5x4: the opener comes from a file, the second suggestion from the engine in the worker. */
 async function playOneTurn(page: Page): Promise<void> {
-  await page.getByTestId('setup-new-game').click()
+  await page.getByTestId('start-ru-5x4').click()
   await expect(page.getByTestId('suggestion-0')).toContainText('терка', { timeout: 30_000 })
   await page.getByTestId('suggestion-0').click()
-  await page.getByTestId('guess-commit').click()
   await page.getByTestId('colouring-done').click()
   await expect(page.getByTestId('suggestion-0')).not.toContainText('терка', { timeout: 30_000 })
 }
@@ -39,7 +38,7 @@ test('both workers answer and nothing fails to load', async ({ page }) => {
   await page.goto('./')
   await playOneTurn(page)
   await page.getByTestId('game-back').click()
-  await page.getByRole('button', { name: /semantic/i }).click()
+  await page.getByTestId('setup-open-semantic').click()
   await page.getByTestId('semantic-word').fill('снег')
   await page.getByTestId('semantic-rank').fill('206')
   await page.getByTestId('semantic-add').click()
@@ -71,7 +70,7 @@ async function update(page: Page, request: APIRequestContext, deploy = '/__redep
   await request.post(deploy)
   await page.reload()
   const reloaded = page.waitForEvent('load')
-  await page.getByRole('button', { name: 'Reload' }).click({ timeout: 30_000 })
+  await page.getByTestId('update-now').click({ timeout: 30_000 })
   await reloaded
 }
 
@@ -79,7 +78,7 @@ test('a new deployment is offered and installed', async ({ page, request }) => {
   await openControlled(page)
   await update(page, request)
   expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.waiting ?? null)).toBeNull()
-  await expect(page.getByRole('button', { name: 'Reload' })).toHaveCount(0)
+  await expect(page.getByTestId('update-now')).toHaveCount(0)
 })
 
 test('a release that cannot start is replaced by the next good one after one reload', async ({ page, request }) => {
@@ -88,5 +87,5 @@ test('a release that cannot start is replaced by the next good one after one rel
   await expect(page.locator('#root')).toBeEmpty()
   await request.post('/__redeploy')
   await page.reload()
-  await expect(page.getByTestId('setup-new-game')).toBeVisible({ timeout: 20_000 })
+  await expect(page.getByTestId('start-ru-5x4')).toBeVisible({ timeout: 20_000 })
 })

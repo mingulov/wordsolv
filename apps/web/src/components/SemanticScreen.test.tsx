@@ -1,6 +1,8 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { SettingsContext } from '../App'
 import { I18nProvider } from '../i18n'
+import { defaultSettings } from '../state/settingsStore'
 import { SemanticScreen } from './SemanticScreen'
 
 vi.mock('../worker/useSemanticSolver', () => ({
@@ -14,7 +16,9 @@ vi.mock('../worker/useSemanticSolver', () => ({
 }))
 
 const view = () => render(
-  <I18nProvider lang="ru"><SemanticScreen onExit={() => {}} /></I18nProvider>,
+  <SettingsContext.Provider value={{ settings: defaultSettings(), update: () => {} }}>
+    <I18nProvider lang="ru"><SemanticScreen onExit={() => {}} /></I18nProvider>
+  </SettingsContext.Provider>,
 )
 
 describe('SemanticScreen', () => {
@@ -70,6 +74,7 @@ describe('SemanticScreen', () => {
   const rows = (): (string | null)[] => screen.queryAllByTestId('guess-row').map((n) => n.querySelector('.guess-text')!.textContent)
   const undo = (): void => void fireEvent.click(screen.getByTestId('notice-action'))
   const paste = (text: string): void => {
+    fireEvent.click(screen.getByTestId('semantic-paste-open'))
     fireEvent.change(screen.getByTestId('semantic-paste-text'), { target: { value: text } })
     fireEvent.click(screen.getByTestId('semantic-paste-apply'))
   }
@@ -129,6 +134,20 @@ describe('SemanticScreen', () => {
     expect(rows()).toEqual(['лес 40', 'снег 206'])
     undo()
     expect(rows()).toEqual(['снег 206'])
+  })
+
+  it('Enter in the word field leads to the number, and a tap on a suggestion fills in the word', () => {
+    view()
+    const [word, rank] = [screen.getByTestId('semantic-word') as HTMLInputElement, screen.getByTestId('semantic-rank')]
+    fireEvent.change(word, { target: { value: 'снег' } })
+    fireEvent.submit(word.form!)
+    expect(document.activeElement).toBe(rank)
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.change(rank, { target: { value: '206' } })
+    fireEvent.submit(word.form!)
+    expect(rows()).toEqual(['снег 206'])
+    fireEvent.click(screen.getAllByTestId('semantic-suggestion')[0])
+    expect(word.value).toBe('трава')
   })
 
   it('warns when it cannot save', () => {

@@ -8,9 +8,11 @@ const port = Number(process.env.E2E_PORT ?? 4173)
 export default defineConfig({
   testDir: './e2e',
   timeout: 60_000,
-  use: { baseURL: `http://localhost:${port}${base}` },
+  // The typical user: a Russian phone, held upright.
+  use: { baseURL: `http://localhost:${port}${base}`, locale: 'ru-RU', viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true },
   webServer: {
-    command: `npm run build && node scripts/serve-dist.mjs ${base} ${port}`,
+    // E2E_BUILT=1: dist/ is already built with this base path, so several runs can share it.
+    command: `${process.env.E2E_BUILT ? '' : 'npm run build && '}node scripts/serve-dist.mjs ${base} ${port}`,
     env: { GITHUB_REPOSITORY: repository },
     port,
     reuseExistingServer: false,

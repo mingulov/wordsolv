@@ -32,7 +32,8 @@ export interface ResultReply {
 export interface ErrorReply {
   id: number
   type: 'error'
-  message: string
+  /** `network`: the dictionary could not be loaded. */
+  message: 'network' | 'engine'
 }
 
 export type WorkerReply = ProgressReply | ResultReply | ErrorReply

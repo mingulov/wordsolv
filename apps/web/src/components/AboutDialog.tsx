@@ -1,6 +1,7 @@
 import type { JSX } from 'react'
 import { useEffect, useState } from 'react'
 import { useI18n } from '../i18n'
+import { Sheet } from './Sheet'
 
 export function AboutDialog({ onClose }: { onClose: () => void }): JSX.Element {
   const { t } = useI18n()
@@ -12,13 +13,10 @@ export function AboutDialog({ onClose }: { onClose: () => void }): JSX.Element {
       .catch((e: Error) => setSources(e.message))
   }, [])
   return (
-    <div className="dialog" role="dialog">
-      <div>
-        <h2>{t('dialog.about')}</h2>
-        <h3>{t('about.sources')}</h3>
-        <pre style={{ whiteSpace: 'pre-wrap', fontSize: '0.8em' }}>{sources}</pre>
-        <button onClick={onClose}>{t('dialog.close')}</button>
-      </div>
-    </div>
+    <Sheet title={t('dialog.about')} onClose={onClose}>
+      <p>{t('app.about')}</p>
+      <h3>{t('about.sources')}</h3>
+      <pre>{sources}</pre>
+    </Sheet>
   )
 }

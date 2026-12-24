@@ -12,16 +12,18 @@ function renderScreen(
   onOpen: (s: Session) => void = () => {},
   onOpenSemantic: () => void = () => {},
   onResume: (id: string) => void = () => {},
+  last?: Settings['last'],
+  update: (patch: Partial<Settings>) => void = () => {},
 ): void {
   const mockSettings: Settings = {
     uiLang: 'en',
     theme: 'auto',
     glyphs: false,
-    modeOverride: 'auto',
+    openings: {},
   }
 
   render(
-    <SettingsContext.Provider value={{ settings: mockSettings, update: () => {} }}>
+    <SettingsContext.Provider value={{ settings: { ...mockSettings, last }, update }}>
       <I18nProvider lang="en">
         <SetupScreen onOpen={onOpen} onResume={onResume} onOpenSemantic={onOpenSemantic} />
       </I18nProvider>
@@ -29,14 +31,35 @@ function renderScreen(
   )
 }
 
-it('starts a new game with the chosen config', () => {
+it('starts a usual game with one tap', () => {
   const onOpen = vi.fn()
   renderScreen(onOpen)
-  fireEvent.change(screen.getByLabelText('Word language'), { target: { value: 'ru' } })
-  fireEvent.change(screen.getByLabelText('Boards'), { target: { value: '4' } })
+  fireEvent.click(screen.getByTestId('start-en-5x4'))
+  expect((onOpen.mock.calls[0][0] as Session).state).toMatchObject({ language: 'en', wordLength: 5, boardCount: 4, maxGuesses: 9 })
+})
+
+it('starts another kind of game and remembers it', () => {
+  const onOpen = vi.fn()
+  const update = vi.fn()
+  renderScreen(onOpen, undefined, undefined, undefined, update)
+  fireEvent.click(screen.getByTestId('language-ru'))
+  fireEvent.click(screen.getByTestId('length-6'))
+  fireEvent.change(screen.getByTestId('boards'), { target: { value: '8' } })
+  fireEvent.change(screen.getByTestId('limit'), { target: { value: '15' } })
   fireEvent.click(screen.getByTestId('setup-new-game'))
-  const session = onOpen.mock.calls[0][0] as Session
-  expect(session.state).toMatchObject({ language: 'ru', wordLength: 5, boardCount: 4, maxGuesses: 9 })
+  const kind = { language: 'ru', wordLength: 6, boardCount: 8, maxGuesses: 15 }
+  expect((onOpen.mock.calls[0][0] as Session).state).toMatchObject(kind)
+  expect(update).toHaveBeenCalledWith({ last: kind })
+})
+
+it('offers the last kind of game first, and to continue an unfinished one', () => {
+  const saved = newSession('en', 5, 1, undefined, 'auto')
+  saveSession(saved)
+  const onResume = vi.fn()
+  renderScreen(undefined, undefined, onResume, { language: 'ru', wordLength: 6, boardCount: 8 })
+  expect(screen.getAllByTestId(/^start-/).map((e) => e.dataset.testid)).toEqual(['start-ru-6x8', 'start-en-5x4', 'start-en-5x1'])
+  fireEvent.click(screen.getByTestId('continue'))
+  expect(onResume).toHaveBeenCalledWith(saved.id)
 })
 
 it('lists saved sessions and resumes one', () => {
@@ -60,7 +83,7 @@ it('offers a control to switch to the semantic family, unrelated to starting a W
 it.each(['0', '51', '2.5', '-3', '9999'])('refuses a limit of %s guesses', (limit) => {
   const onOpen = vi.fn()
   renderScreen(onOpen)
-  fireEvent.change(screen.getByLabelText('Max guesses'), { target: { value: limit } })
+  fireEvent.change(screen.getByTestId('limit'), { target: { value: limit } })
   fireEvent.click(screen.getByTestId('setup-new-game'))
   expect(onOpen).not.toHaveBeenCalled()
   expect(screen.getByRole('alert').textContent).toContain('50')

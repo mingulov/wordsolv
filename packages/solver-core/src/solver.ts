@@ -1,7 +1,7 @@
 import type { OpeningBook } from './book'
 import { type Dictionary } from './dictionary'
 import { endgameSearch } from './endgame'
-import { boardCandidatesOf, suggestEntropy } from './entropy'
+import { boardCandidatesOf, suggestEntropy, type BoardCandidates } from './entropy'
 import openersJson from './openers.json' with { type: 'json' }
 import type { PatternTable } from './patternTable'
 import { defaultOptions, type GameState, type SolveResult, type SolverOptions, type Suggestion } from './types'
@@ -20,6 +20,22 @@ function validate(state: GameState): void {
     if (b.feedback.length !== state.guesses.length)
       throw new Error(`board feedback length ${b.feedback.length} != guesses ${state.guesses.length}`)
   }
+}
+
+/** The exact best word when few enough combinations of answers are left, or null. */
+export function exactBest(
+  boards: BoardCandidates[],
+  guessesLeft: number,
+  dict: Dictionary,
+  opts: SolverOptions,
+): { word: string; winProb: number } | null {
+  const active = boards.filter((bc) => bc.solvedWord === null)
+  let joint = 1
+  for (const bc of active) {
+    joint *= Math.max(1, bc.candidates.length)
+    if (joint > opts.endgameJointLimit) return null
+  }
+  return endgameSearch(active.map((bc) => bc.candidates), guessesLeft, dict, opts)
 }
 
 export function suggest(
@@ -57,25 +73,16 @@ export function suggest(
   }
 
   // Phase 2: exact endgame when the joint space is small enough.
-  const active = boards.filter((bc) => bc.solvedWord === null)
-  let joint = 1
-  for (const bc of active) {
-    joint *= Math.max(1, bc.candidates.length)
-    if (joint > opts.endgameJointLimit) break
-  }
-  if (joint <= opts.endgameJointLimit) {
-    const guessesLeft = state.maxGuesses - state.guesses.length
-    const eg = endgameSearch(active.map((bc) => bc.candidates), guessesLeft, dict, opts)
-    if (eg) {
-      const rest = suggestEntropy(state, dict, opts, table, 'main', book).filter((s) => s.word !== eg.word)
-      const top: Suggestion = {
-        word: eg.word,
-        score: eg.winProb,
-        source: 'endgame',
-        isCandidateFor: boards.flatMap((bc, b) => (bc.candidates.includes(eg.word) ? [b] : [])),
-      }
-      return { suggestions: [top, ...rest.slice(0, opts.topN - 1)], boards: summaries }
+  const eg = exactBest(boards, state.maxGuesses - state.guesses.length, dict, opts)
+  if (eg) {
+    const rest = suggestEntropy(state, dict, opts, table, 'main', book).filter((s) => s.word !== eg.word)
+    const top: Suggestion = {
+      word: eg.word,
+      score: eg.winProb,
+      source: 'endgame',
+      isCandidateFor: boards.flatMap((bc, b) => (bc.candidates.includes(eg.word) ? [b] : [])),
     }
+    return { suggestions: [top, ...rest.slice(0, opts.topN - 1)], boards: summaries }
   }
 
   // Phase 3: entropy.

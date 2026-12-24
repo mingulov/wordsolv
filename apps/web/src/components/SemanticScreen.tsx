@@ -1,14 +1,18 @@
-import type { JSX } from 'react'
-import { useState } from 'react'
+import type { CSSProperties, JSX } from 'react'
+import { useRef, useState } from 'react'
 import {
   newSemanticState, normalizeWord, parsePaste, serializeState,
   type Observation, type SemanticState,
 } from '@wordsolv/semantic-core'
 import { useI18n } from '../i18n'
+import { copyText } from '../state/clipboard'
 import { loadSemanticSession, mergePaste, otherWindowsGame, saveSemanticSession } from '../state/semanticSession'
 import { useAutosave } from '../state/useAutosave'
 import { useSemanticSolver } from '../worker/useSemanticSolver'
+import { Icon } from './Icon'
 import { Notice, type NoticeContent } from './Notice'
+import { SettingsDialog } from './SettingsDialog'
+import { Sheet } from './Sheet'
 import { StorageWarning } from './StorageWarning'
 
 const SUGGEST_LIMIT = 10
@@ -20,6 +24,10 @@ function rankOf(o: Observation): number | null {
   return o.feedback.kind === 'rank' ? o.feedback.rank : null
 }
 
+/** How far the bar of a guess reaches: numbers matter by their size, not by their difference. */
+const nearness = (rank: number | null): number => (rank === null ? 0 : Math.max(3, 100 * (1 - Math.log(rank) / Math.log(20_000))))
+const heat = (rank: number | null): string => (rank === null || rank > 1500 ? 'far' : rank > 300 ? 'warm' : 'near')
+
 export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element {
   const { t } = useI18n()
   const [session, setSession] = useState<SemanticState>(loadSemanticSession)
@@ -27,6 +35,9 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   const [rank, setRank] = useState('')
   const [formError, setFormError] = useState<string | null>(null)
   const [pasteText, setPasteText] = useState('')
+  const [pasteError, setPasteError] = useState<string | null>(null)
+  const [dialog, setDialog] = useState<'paste' | 'settings' | null>(null)
+  const rankRef = useRef<HTMLInputElement>(null)
   const [pasteWarnings, setPasteWarnings] = useState<string[]>([])
   const [confirmingNew, setConfirmingNew] = useState(false)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
@@ -62,7 +73,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
     setFormError(null)
     setWord('')
     setRank('')
-    if (isKnown(w)) change(next, t('semantic.corrected').replace('{word}', w))
+    if (isKnown(w)) change(next, t('semantic.corrected', { word: w }))
     else setSession(next)
   }
 
@@ -96,16 +107,17 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
     setWord(w)
     setRank(r === null ? '' : String(r))
     setFormError(null)
+    rankRef.current?.focus()
   }
 
   const removeButton = (w: string): JSX.Element => (
     <button
-      className="remove"
+      className="ico remove"
       data-testid={`remove-${w}`}
-      aria-label={t('semantic.remove').replace('{word}', w)}
-      onClick={() => change(without(w), t('semantic.removed').replace('{word}', w))}
+      aria-label={t('semantic.remove', { word: w })}
+      onClick={() => change(without(w), t('semantic.removed', { word: w }))}
     >
-      ×
+      <Icon name="close" />
     </button>
   )
 
@@ -113,16 +125,17 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
     try {
       const parsed = parsePaste(pasteText, session.providerId)
       if (parsed.state.observations.length + parsed.state.rejected.length === 0) {
-        setFormError(t('semantic.pasteNothing'))
+        setPasteError(t('semantic.pasteNothing'))
         return
       }
       setFormError(null)
       setPasteWarnings(parsed.warnings)
       const { state, added, replaced } = mergePaste(session, parsed.state)
-      change(state, replaced ? t('semantic.pasteReplaced') : t('semantic.pasteMerged').replace('{n}', String(added)))
+      change(state, replaced ? t('semantic.pasteReplaced') : t('semantic.pasteMerged', { n: added }))
       setPasteText('')
+      setDialog(null)
     } catch (e) {
-      setFormError(e instanceof Error ? e.message : String(e))
+      setPasteError(e instanceof Error ? e.message : String(e))
     }
   }
 
@@ -149,123 +162,129 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
     setConfirmingNew(false)
   }
 
+  const copy = (): void => void copyText(exported).then((ok) => ok && setNotice({ text: t('dialog.copied') }))
+
   return (
-    <div className="screen semantic">
-      <div className="row">
-        <button data-testid="semantic-back" onClick={onExit}>← {t('semantic.back')}</button>
-        <h1 style={{ flex: 1 }}>{t('semantic.title')}</h1>
-        <button data-testid="semantic-new" onClick={startNewGame}>
+    <div className="app page semantic">
+      <header className="bar">
+        <button className="ico" data-testid="semantic-back" aria-label={t('game.back')} onClick={onExit}><Icon name="back" /></button>
+        <h1>{t('semantic.title')}</h1>
+        {confirmingNew && (
+          <button className="btn small" data-testid="semantic-new-cancel" onClick={() => setConfirmingNew(false)}>{t('semantic.cancel')}</button>
+        )}
+        <button className={`btn small${confirmingNew ? ' danger' : ''}`} data-testid="semantic-new" onClick={startNewGame}>
           {confirmingNew ? t('semantic.newConfirm') : t('semantic.new')}
         </button>
-        {confirmingNew && (
-          <button data-testid="semantic-new-cancel" onClick={() => setConfirmingNew(false)}>
-            {t('semantic.cancel')}
-          </button>
-        )}
-      </div>
+        <button className="ico" data-testid="settings-open" aria-label={t('dialog.settings')} onClick={() => setDialog('settings')}><Icon name="settings" /></button>
+      </header>
 
       <StorageWarning status={saveStatus} />
-      {error && <p className="banner error">{error}</p>}
-      {busy && !result && <p className="banner">{t('semantic.loadingAssets')}</p>}
-      {solved && <p className="banner" data-testid="semantic-solved">🎉 {t('semantic.solved')}</p>}
+      {error && <p className="banner error" role="alert">{t('semantic.error')}</p>}
+      {solved && <p className="banner good" data-testid="semantic-solved">{t('semantic.solved')}</p>}
 
-      <div className="row">
-        <label htmlFor="semantic-word">
+      <form
+        className="semantic-form"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (word.trim() !== '' && rank.trim() === '') rankRef.current?.focus()
+          else addGuess()
+        }}
+      >
+        <label>
           {t('semantic.wordLabel')}
           <input
-            id="semantic-word"
-            data-testid="semantic-word"
-            type="text"
-            value={word}
+            data-testid="semantic-word" type="text" value={word} enterKeyHint="next"
+            autoCapitalize="off" autoComplete="off" spellCheck={false}
             onChange={(e) => setWord(e.target.value)}
-            autoCapitalize="off"
-            autoComplete="off"
-            spellCheck={false}
           />
         </label>
-        <label htmlFor="semantic-rank">
+        <label className="number">
           {t('semantic.rankLabel')}
           <input
-            id="semantic-rank"
-            data-testid="semantic-rank"
-            type="text"
-            inputMode="numeric"
-            value={rank}
+            ref={rankRef} data-testid="semantic-rank" type="text" inputMode="numeric" enterKeyHint="done" autoComplete="off" value={rank}
             onChange={(e) => setRank(e.target.value)}
           />
         </label>
-        <button data-testid="semantic-add" onClick={addGuess}>{t('semantic.add')}</button>
-        <button data-testid="semantic-notfound" onClick={addRejected}>{t('semantic.notFound')}</button>
-      </div>
+        <div className="actions">
+          <button type="button" className="btn" data-testid="semantic-notfound" onClick={addRejected}>{t('semantic.notFound')}</button>
+          <button type="submit" className="btn primary" data-testid="semantic-add">{t('semantic.add')}</button>
+        </div>
+      </form>
       {formError && <p role="alert" className="banner error">{formError}</p>}
+
+      {!solved && (
+        <section data-testid="suggestions" aria-busy={busy}>
+          <h2>{t('semantic.suggestions')}</h2>
+          {result ? (
+            <p className="dim">{t(result.regime === 'explore' ? 'semantic.exploreHint' : 'semantic.exploitHint')}</p>
+          ) : (
+            busy && <p className="dim">{t('semantic.loadingAssets')}</p>
+          )}
+          <ul className={`chips${busy ? ' old' : ''}`}>
+            {result?.suggestions.map((s) => (
+              <li key={s.word}><button data-testid="semantic-suggestion" onClick={() => edit(s.word, null)}>{s.word}</button></li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <section>
         <h2>{t('semantic.guesses')}</h2>
+        {sortedGuesses.length === 0 && <p className="dim">{t('semantic.empty')}</p>}
         <ul className="semantic-guesses">
-          {sortedGuesses.map((o) => (
-            <li key={o.word} data-testid="guess-row">
-              <button className="guess-text" data-testid={`edit-${o.word}`} onClick={() => edit(o.word, rankOf(o))}>
-                <strong>{o.word}</strong> <span>{rankOf(o) ?? '—'}</span>
-              </button>
-              {removeButton(o.word)}
-              {unvectorised.has(o.word) && <span className="dim"> · {t('semantic.unvectorised')}</span>}
-            </li>
-          ))}
+          {sortedGuesses.map((o) => {
+            const r = rankOf(o)
+            return (
+              <li key={o.word} data-testid="guess-row">
+                <button className={`guess-text ${heat(r)}`} style={{ '--near': `${nearness(r)}%` } as CSSProperties} data-testid={`edit-${o.word}`} onClick={() => edit(o.word, r)}>
+                  <strong>{o.word}</strong> <span>{r ?? '—'}</span>
+                </button>
+                {removeButton(o.word)}
+                {unvectorised.has(o.word) && <small className="dim">{t('semantic.unvectorised')}</small>}
+              </li>
+            )
+          })}
         </ul>
-      </section>
-
-      <section>
-        <h2>{t('semantic.rejected')}</h2>
-        <ul className="dim" data-testid="rejected-list">
+        {session.rejected.length > 0 && <h3>{t('semantic.rejected')}</h3>}
+        <ul className="chips rejected" data-testid="rejected-list">
           {session.rejected.map((w) => (
             <li key={w}>
               {w} {removeButton(w)}
             </li>
           ))}
         </ul>
-      </section>
-
-      <section className="suggestions" data-testid="suggestions">
-        <h2>{t('semantic.suggestions')}</h2>
-        {result && (
-          <p className="dim">{result.regime === 'explore' ? t('semantic.exploreHint') : t('semantic.exploitHint')}</p>
-        )}
-        <ol>
-          {result?.suggestions.map((s) => (
-            <li key={s.word}>
-              <strong>{s.word}</strong> <span className="dim">{s.source}</span>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section>
-        <h2>{t('semantic.paste')}</h2>
-        <p className="dim">{t('semantic.pasteHint')}</p>
-        <textarea
-          data-testid="semantic-paste-text"
-          rows={4}
-          style={{ width: '100%' }}
-          value={pasteText}
-          onChange={(e) => setPasteText(e.target.value)}
-        />
-        <button data-testid="semantic-paste-apply" onClick={applyPaste}>{t('semantic.pasteApply')}</button>
-        {/* Pasting the whole game page always skips its header and footer text, so a
-            per-line warning for each would make a correct paste look broken. Collapse
-            them behind a summary the user can open if something really did go wrong. */}
+        <div className="actions">
+          <button className="btn" data-testid="semantic-paste-open" onClick={() => setDialog('paste')}>{t('semantic.paste')}</button>
+          {sortedGuesses.length > 0 && <button className="btn" data-testid="semantic-copy" onClick={copy}>{t('dialog.copy')}</button>}
+        </div>
+        {/* A pasted page always has a header and a footer, so a warning for each of their lines would make a
+            correct paste look broken: keep them behind a summary. */}
         {pasteWarnings.length > 0 && (
           <details data-testid="semantic-paste-warnings">
-            <summary>{t('semantic.pasteIgnored').replace('{n}', String(pasteWarnings.length))}</summary>
-            {pasteWarnings.map((w) => <p key={w} className="banner warn">{w}</p>)}
+            <summary>{t('semantic.pasteIgnored', { n: pasteWarnings.length })}</summary>
+            {pasteWarnings.map((w) => <p key={w} className="dim">{w}</p>)}
           </details>
         )}
       </section>
 
-      <section>
-        <h2>{t('semantic.export')}</h2>
-        <textarea data-testid="semantic-export-text" readOnly rows={4} style={{ width: '100%' }} value={exported} />
-      </section>
       <Notice notice={notice} onClose={() => setNotice(null)} />
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'paste' && (
+        <Sheet title={t('semantic.paste')} onClose={() => setDialog(null)}>
+          <p className="dim">{t('semantic.pasteHint')}</p>
+          <textarea
+            data-testid="semantic-paste-text" rows={7} aria-label={t('semantic.paste')} value={pasteText}
+            onChange={(e) => {
+              setPasteError(null)
+              setPasteText(e.target.value)
+            }}
+          />
+          {pasteError && <p className="banner error" role="alert">{pasteError}</p>}
+          <div className="actions">
+            <button className="btn primary" data-testid="semantic-paste-apply" onClick={applyPaste}>{t('semantic.pasteApply')}</button>
+          </div>
+        </Sheet>
+      )}
     </div>
   )
 }

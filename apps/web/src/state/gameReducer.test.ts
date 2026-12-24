@@ -52,38 +52,18 @@ it('un-solving flags later rows for recheck and makes them editable', () => {
   expect(s.session.recheck?.[0]).toBeUndefined()
 })
 
-it('copyRowFrom copies and can auto-solve with derived recompute', () => {
-  let s = fresh()
-  s = play(s, 'bat')
-  for (let pos = 0; pos < 3; pos++)
-    for (let i = 0; i < 2; i++) s = gameReducer(s, { type: 'cycleTile', board: 0, row: 0, pos })
-  s = play(s, 'cat')
-  // board 1 row 0: copy from board 0 (all green) -> board 1 becomes solved at row 0
-  s = gameReducer(s, { type: 'copyRowFrom', board: 1, row: 0, srcBoard: 0 })
-  expect(solveRowOf(s.session.state, 1)).toBe(0)
-  expect(s.session.state.boards[1].feedback[1]).toBe(scoreGuess('cat', 'bat'))
+it('starts with the colours that are certain, but still asks to confirm them', () => {
+  const s = gameReducer(fresh(), { type: 'commitGuess', words: ['bat'], colours: [stringToPattern('GGG'), stringToPattern('XGX')] })
+  expect(s.session.state.boards.map((b) => b.feedback[0])).toEqual([stringToPattern('GGG'), stringToPattern('XGX')])
+  expect(s.session.uncoloured).toBe(1)
+  const all = gameReducer(fresh(1), { type: 'commitGuess', words: ['bat'], colours: [stringToPattern('GGG')] })
+  expect(all.session.uncoloured).toBe(1)
 })
 
-it('copyRowFrom un-solves the row when the source pattern is not all-green', () => {
-  let s = fresh()
-  s = play(s, 'bat')
-  for (let pos = 0; pos < 3; pos++)
-    for (let i = 0; i < 2; i++) s = gameReducer(s, { type: 'cycleTile', board: 0, row: 0, pos })
-  expect(solveRowOf(s.session.state, 0)).toBe(0)
-  s = play(s, 'cat')
-  // board 1 row 0 is all-gray (unsolved); copying it onto board 0's solving row should un-solve board 0
-  s = gameReducer(s, { type: 'copyRowFrom', board: 0, row: 0, srcBoard: 1 })
-  expect(solveRowOf(s.session.state, 0)).toBe(-1)
-  expect(s.session.recheck?.[0]).toEqual([1])
-})
-
-it('setRowAllGray and undoLastGuess', () => {
-  let s = fresh(1)
-  s = play(s, 'bat')
-  s = gameReducer(s, { type: 'cycleTile', board: 0, row: 0, pos: 1 })
-  expect(s.session.state.boards[0].feedback[0]).toBe(stringToPattern('XYX'))
-  s = gameReducer(s, { type: 'setRowAllGray', board: 0, row: 0 })
-  expect(s.session.state.boards[0].feedback[0]).toBe(0)
+it('a repair sets one tile, and undo removes the word', () => {
+  let s = play(fresh(1), 'bat')
+  s = gameReducer(s, { type: 'setTile', board: 0, row: 0, pos: 1, colour: 2 })
+  expect(s.session.state.boards[0].feedback[0]).toBe(stringToPattern('XGX'))
   s = gameReducer(s, { type: 'undoLastGuess' })
   expect(s.session.state.guesses).toEqual([])
   expect(s.session.state.boards[0].feedback).toEqual([])

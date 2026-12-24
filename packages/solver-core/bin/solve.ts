@@ -173,7 +173,7 @@ function run(): void {
   if (ratings.length > 0) {
     console.log(`\n${C.bold('your guesses')}:`)
     ratings.forEach((r, i) => {
-      const best = r.bestIsOpener ? `opener: ${r.bestWord}` : `best: ${r.bestWord} ${r.bestScore!.toFixed(1)}`
+      const best = r.bestScore === null ? `${r.bestFrom}: ${r.bestWord}` : `best: ${r.bestWord} ${r.bestScore.toFixed(1)}`
       console.log(
         `  ${String(i + 1).padStart(2)}. ${r.word}  ${r.score.toFixed(1)}  (${best})` +
         `  candidates ${r.candidatesBefore} → ${r.candidatesAfter}`,

@@ -64,7 +64,7 @@ export function useSolver(): SolverHook {
           busyTimer.current = null
         }
         setBusy(false)
-        setError('worker-crashed')
+        setError('engine')
       }
     }
     return w

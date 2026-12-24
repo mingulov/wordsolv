@@ -10,14 +10,14 @@ export interface GameUIState {
 }
 
 export type GameAction =
-  | { type: 'commitGuess'; words: string[] }
+  /** `colours`: per board, the colours to start with (only for a single word). */
+  | { type: 'commitGuess'; words: string[]; colours?: number[] }
   /** The colours of the oldest uncoloured row are right. */
   | { type: 'finishColouring' }
   /** Take the words without colours back. */
   | { type: 'cancelColouring' }
   | { type: 'cycleTile'; board: number; row: number; pos: number }
-  | { type: 'setRowAllGray'; board: number; row: number }
-  | { type: 'copyRowFrom'; board: number; row: number; srcBoard: number }
+  | { type: 'setTile'; board: number; row: number; pos: number; colour: number }
   | { type: 'addGuess' }
   | { type: 'undoLastGuess' }
   | { type: 'redo' }
@@ -110,9 +110,11 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
   const session = copyOf(prev.session)
   const { state } = session
   const done = (undone: Session[] = []): GameUIState => ({ session: tidy({ ...session, updatedAt: Date.now() }), undone })
-  const recolour = (board: number, row: number, pattern: number): GameUIState => {
+  const setTile = (board: number, row: number, pos: number, colour: (old: number) => number): GameUIState => {
     if (isRowDerived(state, board, row)) return prev
-    setRow(session, board, row, pattern)
+    const pattern = state.boards[board].feedback[row]
+    const old = Math.floor(pattern / 3 ** pos) % 3
+    setRow(session, board, row, pattern + (colour(old) - old) * 3 ** pos)
     return done()
   }
 
@@ -123,11 +125,11 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
         state.guesses.push(word)
         for (let b = 0; b < state.boardCount; b++) {
           const solved = solvedWordOf(state, b)
-          state.boards[b].feedback.push(solved ? scoreGuess(word, solved) : 0)
+          state.boards[b].feedback.push(solved ? scoreGuess(word, solved) : (action.colours?.[b] ?? 0))
         }
       }
-      session.uncoloured = action.words.length
-      return done()
+      // Not `done()`: colours that were filled in need a confirmation, even if they solve everything.
+      return { session: { ...tidy({ ...session, updatedAt: Date.now() }), uncoloured: action.words.length }, undone: [] }
     case 'finishColouring':
       if (!session.uncoloured) return prev
       if (--session.uncoloured === 0) delete session.uncoloured
@@ -137,16 +139,10 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
       for (let n = session.uncoloured; n > 0; n--) dropLastRow(session)
       delete session.uncoloured
       return done()
-    case 'cycleTile': {
-      const pattern = state.boards[action.board].feedback[action.row]
-      const base = 3 ** action.pos
-      const digit = Math.floor(pattern / base) % 3
-      return recolour(action.board, action.row, pattern + (((digit + 1) % 3) - digit) * base)
-    }
-    case 'setRowAllGray':
-      return recolour(action.board, action.row, 0)
-    case 'copyRowFrom':
-      return recolour(action.board, action.row, state.boards[action.srcBoard].feedback[action.row])
+    case 'cycleTile':
+      return setTile(action.board, action.row, action.pos, (old) => (old + 1) % 3)
+    case 'setTile':
+      return setTile(action.board, action.row, action.pos, () => action.colour)
     case 'addGuess':
       if (state.maxGuesses >= MAX_GUESSES) return prev
       state.maxGuesses++

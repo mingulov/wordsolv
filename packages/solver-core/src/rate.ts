@@ -3,8 +3,8 @@ import type { Dictionary } from './dictionary'
 import { boardCandidatesOf, scoreAllWords, scoreWordAgainst } from './entropy'
 import openersJson from './openers.json' with { type: 'json' }
 import type { PatternTable } from './patternTable'
-import { openerKey } from './solver'
-import type { GameState, SolverOptions } from './types'
+import { exactBest, openerKey } from './solver'
+import type { GameState, SolverOptions, Suggestion } from './types'
 
 const openers = openersJson as Record<string, string[]>
 
@@ -13,9 +13,10 @@ export interface GuessRating {
   /** 1-ply entropy-phase score of the played word at that turn. */
   score: number
   bestWord: string
-  /** null when bestWord is a precomputed opener (openers carry no comparable score). */
+  /** Which phase of the solver recommends `bestWord`. */
+  bestFrom: Suggestion['source']
+  /** null for an opener or an endgame word: they are not chosen by this score, so it cannot be compared. */
   bestScore: number | null
-  bestIsOpener: boolean
   /** Σ candidates over boards unsolved before the row. */
   candidatesBefore: number
   /** Same boards after the row; a board solved BY the row counts 1. */
@@ -55,6 +56,10 @@ export function rateGuessRow(
   const openerNext =
     seq && row < seq.length && prefix.guesses.every((g, k) => g === seq[k]) ? seq[row] : null
 
+  const exact = openerNext === null ? exactBest(boards, guessesLeft, dict, opts) : null
+  const best = openerNext ?? exact?.word ?? scored[0].word
+  const bestFrom = openerNext ? 'opener' : exact ? 'endgame' : 'entropy'
+
   const after = boardCandidatesOf(prefixOf(state, row + 1), dict)
   let candidatesAfter = 0
   for (const { b } of unsolved)
@@ -63,9 +68,9 @@ export function rateGuessRow(
   return {
     word,
     score: mine.score,
-    bestWord: openerNext ?? scored[0].word,
-    bestScore: openerNext ? null : scored[0].score,
-    bestIsOpener: openerNext !== null,
+    bestWord: best,
+    bestFrom,
+    bestScore: bestFrom === 'entropy' ? scored[0].score : null,
     candidatesBefore: unsolved.reduce((n, { bc }) => n + bc.candidates.length, 0),
     candidatesAfter,
   }
