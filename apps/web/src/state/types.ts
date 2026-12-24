@@ -44,6 +44,12 @@ export interface Settings {
   glyphs: boolean
   /** `<language>-<length>` → the words the user always starts with */
   openings: Record<string, string[]>
+  /** The same keys → words that the user's game does not accept */
+  refused: Record<string, string[]>
+  /** The same keys → answers of the user's games that are missing in our dictionary */
+  learned: Record<string, string[]>
+  /** Words that Contexto does not know */
+  contextoRefused: string[]
   /** The kind of game started last. */
   last?: GameKind
 }

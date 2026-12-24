@@ -10,7 +10,7 @@ const dictText = (lang: string, len: number, words: string[]): string => `#words
 const game = (lang: 'en' | 'ru', len: number, guesses: string[], answer: string): GameState => ({
   ...newGame(lang, len, 1), guesses, boards: [{ feedback: guesses.map((g) => scoreGuess(g, answer)) }],
 })
-const request = (state: GameState): Omit<SuggestRequest, 'id'> => ({ type: 'suggest', state, dictUrl: 'words.txt', m0Url: 'words.m0.bin' })
+const request = (state: GameState): Omit<SuggestRequest, 'id'> => ({ type: 'suggest', state, refused: [], learned: [], dictUrl: 'words.txt', m0Url: 'words.m0.bin' })
 
 let posted: WorkerReply[]
 let lastId = 0 // the worker drops ids below the newest one
@@ -107,4 +107,19 @@ it('proposes repairs when no word fits', async () => {
   const id = send(request(state))
   await settled(id)
   expect(last(id)).toMatchObject({ type: 'details', repairs: [{ board: 0, guessIndex: 0, pos: 3 }] })
+})
+
+it('leaves out words that the game refused, and knows learned ones', async () => {
+  serve({ 'words.txt': () => dictText('ru', 7, ['ааааааб', 'ааааааг', 'аааааад']) })
+  const state = game('ru', 7, ['ааааааб'], 'ааааааг')
+  const candidates = (id: number): unknown => posted.find((r) => r.id === id && r.type === 'result')
+  const first = send(request(state))
+  await settled(first)
+  expect(candidates(first)).toMatchObject({ result: { boards: [{ candidates: ['ааааааг', 'аааааад'] }] } })
+  const second = send({ ...request(state), refused: ['аааааад'], learned: ['аааааая'] })
+  await settled(second)
+  expect(candidates(second)).toMatchObject({ result: { boards: [{ candidates: ['ааааааг', 'аааааая'] }] } })
+  const third = send(request(state))
+  await settled(third)
+  expect(candidates(third)).toMatchObject({ result: { boards: [{ candidates: ['ааааааг', 'аааааад'] }] } })
 })

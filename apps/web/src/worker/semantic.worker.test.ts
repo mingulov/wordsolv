@@ -58,6 +58,7 @@ function reqFor(id: number): SemanticRequest {
       observations: [{ word: 'вода', feedback: { kind: 'rank', rank: 5 } }],
       rejected: [],
     },
+    refused: [],
     limit: 10,
     urls: URLS,
   }
@@ -93,7 +94,7 @@ async function restart(): Promise<void> {
   await import('./semantic.worker')
 }
 const start = (id: number): void => self.onmessage?.(new MessageEvent('message', { data: reqFor(id) }))
-const final = (id: number): SemanticReply | undefined => posted.find((r) => r.id === id && !('loaded' in r))
+const final = (id: number): SemanticReply | undefined => posted.find((r) => r.id === id && !('loaded' in r) && !('notKept' in r))
 async function send(id: number): Promise<SemanticReply> {
   start(id)
   await vi.waitFor(() => expect(final(id)).toBeDefined())
@@ -142,10 +143,11 @@ describe('loading', () => {
     await vi.waitFor(async () => expect((await (await store.match(URLS.vectors))!.arrayBuffer()).byteLength).toBe(VEC_BYTES.length))
   })
 
-  it('works when nothing can be stored', async () => {
+  it('works when nothing can be stored, and says so', async () => {
     store.put = async () => { throw new Error('QuotaExceededError') }
     serve(served())
     expect(await send(1)).toHaveProperty('result')
+    await vi.waitFor(() => expect(posted).toContainEqual({ id: 1, notKept: true }))
   })
 
   it('reports a failed download and tries again with the next request', async () => {

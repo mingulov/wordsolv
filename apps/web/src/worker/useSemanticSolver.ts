@@ -10,16 +10,20 @@ export interface SemanticSolverHook {
   /** Bytes of the big data file received so far, while it is being downloaded. */
   loaded: number | null
   error: 'network' | 'engine' | null
+  /** The browser has no room to keep the data. */
+  notKept: boolean
   retry: () => void
 }
 
-export function useSemanticSolver(state: SemanticState, limit: number): SemanticSolverHook {
+export function useSemanticSolver(state: SemanticState, refused: string[], limit: number): SemanticSolverHook {
   const workerRef = useRef<Worker | null>(null)
   const idRef = useRef(0)
   const [result, setResult] = useState<SemanticResult | null>(null)
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState<number | null>(null)
   const [error, setError] = useState<SemanticSolverHook['error']>(null)
+
+  const [notKept, setNotKept] = useState(false)
 
   const spawn = (): Worker => {
     const worker = new SemanticWorker()
@@ -29,6 +33,7 @@ export function useSemanticSolver(state: SemanticState, limit: number): Semantic
       setError(problem)
     }
     worker.onmessage = ({ data: reply }: MessageEvent<SemanticReply>) => {
+      if ('notKept' in reply) return setNotKept(true)
       if (reply.id !== idRef.current) return // stale reply: a newer request is current
       if ('loaded' in reply) return setLoaded(reply.loaded)
       finish('error' in reply ? reply.error : null)
@@ -46,8 +51,8 @@ export function useSemanticSolver(state: SemanticState, limit: number): Semantic
     setBusy(true)
     setError(null)
     workerRef.current ??= spawn()
-    workerRef.current.postMessage({ id: ++idRef.current, state, limit, urls: semanticAssetUrls() })
-  }, [state, limit])
+    workerRef.current.postMessage({ id: ++idRef.current, state, refused, limit, urls: semanticAssetUrls() })
+  }, [state, refused, limit])
 
   useEffect(request, [request])
   useEffect(() => () => {
@@ -55,5 +60,5 @@ export function useSemanticSolver(state: SemanticState, limit: number): Semantic
     workerRef.current = null
   }, [])
 
-  return { result, busy, loaded, error, retry: request }
+  return { result, busy, loaded, error, notKept, retry: request }
 }

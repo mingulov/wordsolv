@@ -25,6 +25,8 @@ export interface SemanticResult {
   suggestions: SemanticSuggestion[]
   /** Observed words absent from the shipped model: shown, but excluded from the fit. */
   unvectorised: string[]
+  /** Only in a finished game with enough words: how well its numbers agree with our model (`agreement`). */
+  agreement?: number
 }
 
 export function normalizeWord(word: string): string {

@@ -9,6 +9,9 @@ export interface Dictionary {
   words: string[]
   t1Count: number
   index: Map<string, number>
+  /** What `withOwnWords` added: words that are never suggested, and how many of the last `words` are answers it added. */
+  refused?: ReadonlySet<string>
+  ownCount?: number
 }
 
 const ALPHABET: Record<Language, RegExp> = {
@@ -27,6 +30,18 @@ export function makeDictionary(language: Language, wordLength: number, t1: strin
   const index = new Map<string, number>()
   words.forEach((w, i) => index.set(w, i))
   return { language, wordLength, words, t1Count: t1.length, index }
+}
+
+/**
+ * The same dictionary with what this user's game has taught us: words that it refused, and answers that were missing here.
+ * The precomputed scores of the empty board go on belonging to it.
+ */
+export function withOwnWords(dict: Dictionary, refused: readonly string[], answers: readonly string[]): Dictionary {
+  const own = [...new Set(answers)].filter((w) => w.length === dict.wordLength && !dict.index.has(w))
+  if (refused.length + own.length === 0) return dict
+  const words = own.length === 0 ? dict.words : [...dict.words, ...own]
+  const index = own.length === 0 ? dict.index : new Map(words.map((w, i) => [w, i]))
+  return { ...dict, words, index, refused: new Set(refused), ownCount: own.length }
 }
 
 export function serializeDict(d: Dictionary): string {
@@ -58,7 +73,9 @@ export function boardView(
   guesses: string[],
   feedback: Pattern[],
 ): { candidates: string[]; tier: 1 | 2 } {
-  const t1 = filterCandidates(dict.words.slice(0, dict.t1Count), guesses, feedback)
+  const { words, t1Count, refused, ownCount = 0 } = dict
+  const likely = [...words.slice(0, t1Count), ...words.slice(words.length - ownCount)]
+  const t1 = filterCandidates(refused?.size ? likely.filter((w) => !refused.has(w)) : likely, guesses, feedback)
   if (t1.length > 0) return { candidates: t1, tier: 1 }
-  return { candidates: filterCandidates(dict.words, guesses, feedback), tier: 2 }
+  return { candidates: filterCandidates(words, guesses, feedback), tier: 2 }
 }

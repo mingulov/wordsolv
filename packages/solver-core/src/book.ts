@@ -22,7 +22,7 @@ const hashCache = new WeakMap<Dictionary, number>()
 export function dictHashOf(dict: Dictionary): number {
   const hit = hashCache.get(dict)
   if (hit !== undefined) return hit
-  const h = djb2(dict.words.join('\n'))
+  const h = djb2(dict.words.slice(0, dict.words.length - (dict.ownCount ?? 0)).join('\n'))
   hashCache.set(dict, h)
   return h
 }
@@ -80,5 +80,5 @@ export function bookLookup(
   if (!book || state.guesses.length > 0 || book.dictHash !== dictHashOf(dict)) return null
   // No tier check needed: with no guesses played T1 cannot have been filtered empty,
   // so `boardView` never widens and every unsolved board is tier 1.
-  return (wordIdx) => book.move0[wordIdx]
+  return (wordIdx) => book.move0[wordIdx] ?? 0 // a word of `withOwnWords`: nobody starts with it
 }

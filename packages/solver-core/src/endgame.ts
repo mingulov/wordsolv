@@ -38,7 +38,8 @@ export function endgameSearch(
   // Guess pool: all remaining candidates + top entropy probes (computed once at root).
   const candidateUnion = [...new Set(boardCands.flat())]
   const weights = weightsFor(candidateUnion, dict)
-  const probes = (allowed ? dict.words.filter(allowed) : dict.words)
+  const probes = dict.words
+    .filter((w) => (!allowed || allowed(w)) && !dict.refused?.has(w))
     .map((w, i) => ({ w, i, h: entropyOf(w, candidateUnion, weights) }))
     .sort((a, b) => b.h - a.h || a.i - b.i)
     .slice(0, ROOT_PROBES)

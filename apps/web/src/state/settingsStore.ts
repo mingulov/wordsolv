@@ -4,18 +4,18 @@ import type { Settings } from './types'
 
 const KEY = 'wordsolv:settings'
 
-/** For `settings.openings`. */
-export const openingsKey = (game: { language: Language; wordLength: number }): string => `${game.language}-${game.wordLength}`
+/** For `openings`, `refused` and `learned` of the settings. */
+export const wordsKey = (game: { language: Language; wordLength: number }): string => `${game.language}-${game.wordLength}`
 
 export function defaultSettings(): Settings {
   const ru = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')
-  return { uiLang: ru ? 'ru' : 'en', theme: 'auto', glyphs: false, openings: { 'ru-5': ['терка', 'пилон', 'судья'] } }
+  return { uiLang: ru ? 'ru' : 'en', theme: 'auto', glyphs: false, openings: { 'ru-5': ['терка', 'пилон', 'судья'] }, refused: {}, learned: {}, contextoRefused: [] }
 }
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const inRange = (v: unknown, from: number, to: number): boolean => Number.isInteger(v) && Number(v) >= from && Number(v) <= to
 
-function validOpenings(value: unknown): Settings['openings'] {
+function validWords(value: unknown): Settings['openings'] {
   if (!isObject(value)) return {}
   const fits = ([key, words]: [string, unknown]): boolean => {
     const [language, length] = key.split('-')
@@ -48,7 +48,10 @@ export function loadSettings(raw = read(KEY)): Settings {
     uiLang: oneOf(stored.uiLang, ['en', 'ru'], defaults.uiLang),
     theme: oneOf(stored.theme, ['auto', 'light', 'dark'], defaults.theme),
     glyphs: oneOf(stored.glyphs, [true, false], defaults.glyphs),
-    openings: { ...defaults.openings, ...validOpenings(stored.openings) },
+    openings: { ...defaults.openings, ...validWords(stored.openings) },
+    refused: validWords(stored.refused),
+    learned: validWords(stored.learned),
+    contextoRefused: Array.isArray(stored.contextoRefused) ? stored.contextoRefused.filter((w) => typeof w === 'string') : [],
     last: validLast(stored.last),
   }
   if (!settings.last) delete settings.last

@@ -1,7 +1,7 @@
 import { rankCandidates, scoreCandidates, type FitObservation } from './fit'
 import { nextProbes } from './probe'
 import type { Profile } from './profile'
-import type { RankCache } from './ranks'
+import { agreement, type RankCache } from './ranks'
 import { isSuggestable, type SuggestableMask } from './suggestable'
 import type { VectorSet } from './vectors'
 import type { SemanticResult, SemanticState, SemanticSuggestion } from './types'
@@ -13,6 +13,8 @@ export interface SuggestInput {
   ladder: string[]
   cache: RankCache
   limit?: number
+  /** Words that the game refused in earlier games. */
+  refused?: readonly string[]
   /** Which words may be suggested; without it, all. A word that the user typed counts in any case. */
   suggestable?: SuggestableMask
 }
@@ -48,9 +50,13 @@ export function suggest(input: SuggestInput): SemanticResult {
   const regime: 'explore' | 'exploit' =
     !solved && bestRank !== null && bestRank <= profile.exploreThreshold ? 'exploit' : 'explore'
 
-  if (solved) return { regime: 'exploit', bestRank, suggestions: [], unvectorised }
+  if (solved) {
+    const answer = state.observations.find((o) => o.feedback.rank === 1)!.word
+    const agrees = agreement(vectors, cache, answer, state.observations)
+    return { regime: 'exploit', bestRank, suggestions: [], unvectorised, ...(agrees !== null && { agreement: agrees }) }
+  }
 
-  const used = new Set<string>([...state.observations.map((o) => o.word), ...state.rejected])
+  const used = new Set<string>([...state.observations.map((o) => o.word), ...state.rejected, ...(input.refused ?? [])])
   const excluded = new Set<number>()
   for (const word of used) {
     const index = vectors.index.get(word)

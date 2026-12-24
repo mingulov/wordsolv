@@ -1,6 +1,6 @@
 /// <reference lib="webworker" />
 import {
-  defaultOptions, dictHashOf, findContradictions, parseDictAsset, parseMove0, rateGuessRow, suggest, suggestRepairs, unknownWords,
+  defaultOptions, dictHashOf, findContradictions, parseDictAsset, parseMove0, rateGuessRow, suggest, suggestRepairs, unknownWords, withOwnWords,
   type Dictionary, type GuessRating, type OpeningBook,
 } from '@wordsolv/solver-core'
 import type { SuggestRequest, WorkerReply } from './protocol'
@@ -12,6 +12,8 @@ const dicts = new Map<string, Dictionary>()
 /** null: the book does not belong to this dictionary. */
 const books = new Map<string, OpeningBook | null>()
 const ratingsCache = new Map<string, GuessRating | null>()
+/** The dictionary with the user's own words, and what it was made of. */
+let own: { from: string; dict: Dictionary } | null = null
 let latest = 0
 let waiting: SuggestRequest | null = null
 let running = false
@@ -69,7 +71,7 @@ async function loadBook(key: string, url: string, dict: Dictionary): Promise<Ope
   return books.get(key)!
 }
 
-async function handle({ id, state, dictUrl, m0Url }: SuggestRequest): Promise<void> {
+async function handle({ id, state, refused, learned, dictUrl, m0Url }: SuggestRequest): Promise<void> {
   const key = `${state.language}-${state.wordLength}`
   let dict = dicts.get(key)
   if (!dict) {
@@ -78,6 +80,12 @@ async function handle({ id, state, dictUrl, m0Url }: SuggestRequest): Promise<vo
     dict = parseDictAsset(text)
     dicts.set(key, dict)
   }
+  const from = `${key} ${refused} ${learned}`
+  if (own?.from !== from) {
+    own = { from, dict: withOwnWords(dict, refused, learned) }
+    ratingsCache.clear()
+  }
+  dict = own.dict
   const book = state.guesses.length === 0 ? await loadBook(key, m0Url, dict) : null
   const result = suggest(state, dict, opts, book)
   const stuck = result.boards.some((b) => b.candidatesLeft === 0 && b.solvedWord === null)

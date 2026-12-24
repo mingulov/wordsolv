@@ -1,28 +1,68 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { SettingsContext } from '../App'
 import { I18nProvider } from '../i18n'
 import { defaultSettings } from '../state/settingsStore'
 import { SemanticScreen } from './SemanticScreen'
 
+const solver = vi.hoisted(() => ({ refused: [] as string[], result: null as object | null, notKept: false }))
 vi.mock('../worker/useSemanticSolver', () => ({
-  useSemanticSolver: (state: { observations: unknown[] } | null) => ({
-    result: state && state.observations.length
+  useSemanticSolver: (state: { observations: unknown[] } | null, refused: string[]) => (solver.refused = refused, {
+    notKept: solver.notKept,
+    result: solver.result ?? (state && state.observations.length
       ? { regime: 'exploit', bestRank: 206, unvectorised: [],
           suggestions: [{ word: 'трава', score: 1, source: 'fit' }, { word: 'мох', score: 2, source: 'fit' }] }
-      : null,
+      : null),
     busy: false, error: null,
   }),
 }))
 
-const view = () => render(
-  <SettingsContext.Provider value={{ settings: defaultSettings(), update: () => {} }}>
-    <I18nProvider lang="ru"><SemanticScreen onExit={() => {}} /></I18nProvider>
-  </SettingsContext.Provider>,
-)
+function Screen() {
+  const [settings, setSettings] = useState(defaultSettings)
+  return (
+    <SettingsContext.Provider value={{ settings, update: (patch) => setSettings((old) => ({ ...old, ...patch })) }}>
+      <I18nProvider lang="ru"><SemanticScreen onExit={() => {}} /></I18nProvider>
+    </SettingsContext.Provider>
+  )
+}
+const view = () => render(<Screen />)
 
 describe('SemanticScreen', () => {
-  beforeEach(() => localStorage.clear())
+  beforeEach(() => {
+    localStorage.clear()
+    Object.assign(solver, { refused: [], result: null, notKept: false })
+  })
+
+  it('remembers words that the game does not know, until it accepts them', () => {
+    view()
+    const add = (word: string, rank?: string): void => {
+      fireEvent.change(screen.getByTestId('semantic-word'), { target: { value: word } })
+      if (rank) fireEvent.change(screen.getByTestId('semantic-rank'), { target: { value: rank } })
+      fireEvent.click(screen.getByTestId(rank ? 'semantic-add' : 'semantic-notfound'))
+    }
+    add('снег')
+    add('мох')
+    expect(solver.refused).toEqual(['снег', 'мох'])
+    fireEvent.click(screen.getByTestId('semantic-new'))
+    fireEvent.click(screen.getByTestId('semantic-new'))
+    expect(screen.getByTestId('rejected-list').textContent).toBe('')
+    expect(solver.refused).toEqual(['снег', 'мох'])
+    add('снег', '12')
+    expect(solver.refused).toEqual(['мох'])
+  })
+
+  it('tells when the numbers no longer fit our model, and when nothing can be kept', () => {
+    solver.result = { regime: 'exploit', bestRank: 1, unvectorised: [], suggestions: [], agreement: 0.7 }
+    const { unmount } = view()
+    expect(screen.queryByTestId('other-model')).toBeNull()
+    expect(screen.queryByTestId('not-kept')).toBeNull()
+    unmount()
+    Object.assign(solver, { notKept: true, result: { ...solver.result, agreement: 0.1 } })
+    view()
+    expect(screen.getByTestId('other-model')).toBeTruthy()
+    expect(screen.getByTestId('not-kept')).toBeTruthy()
+  })
 
   it('adds a guess and shows suggestions', async () => {
     view()

@@ -1,10 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { BoardSummary, TileRepair } from '@wordsolv/solver-core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SettingsContext } from '../App'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n'
 import { loadSession, newSession, saveSession } from '../state/sessionStore'
+import { defaultSettings } from '../state/settingsStore'
 import type { Session, Settings } from '../state/types'
 import type { Reply, WorkerReply } from '../worker/protocol'
 import { GameScreen } from './GameScreen'
@@ -40,8 +41,8 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderGame(session: Session, update: (patch: Partial<Settings>) => void = () => {}, onOpen: (s: Session) => void = () => {}): { unmount: () => void } {
-  const settings: Settings = { uiLang: 'en', theme: 'auto', glyphs: false, openings: { 'en-5': ['crane', 'moist'] } }
+function renderGame(session: Session, update: (patch: Partial<Settings>) => void = () => {}, onOpen: (s: Session) => void = () => {}, own: Partial<Settings> = {}): { unmount: () => void } {
+  const settings: Settings = { ...defaultSettings(), uiLang: 'en', openings: { 'en-5': ['crane', 'moist'] }, refused: { 'en-5': ['aalii'] }, ...own }
   return render(
     <SettingsContext.Provider value={{ settings, update }}>
       <I18nProvider lang="en">
@@ -157,7 +158,7 @@ it('changes my first words, and refuses words of another length', () => {
   expect(update).not.toHaveBeenCalled()
   fireEvent.change(field, { target: { value: ' Slate, crony ' } })
   fireEvent.click(screen.getByTestId('openings-save'))
-  expect(update).toHaveBeenCalledWith({ openings: { 'en-5': ['slate', 'crony'] } })
+  expect(update).toHaveBeenCalledWith({ openings: { 'en-5': ['slate', 'crony'] }, refused: { 'en-5': ['aalii'] }, learned: { 'en-5': [] } })
 })
 
 it('a word that is in the list already needs a second Enter', () => {
@@ -265,4 +266,57 @@ it('advice is asked only for boards that are open', async () => {
   expect(screen.getByTestId('board-1').textContent).toContain('closed')
   fireEvent.click(screen.getByTestId('board-1'))
   expect(document.body.textContent).toContain('This board opens when')
+})
+
+it('after Cancel, a word that the game refuses can be remembered', () => {
+  const update = vi.fn()
+  renderGame(gameWith([]), update)
+  enter('squiz')
+  fireEvent.click(screen.getByTestId('colouring-cancel'))
+  expect(update).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByTestId('notice-action'))
+  expect(screen.getByTestId('entry').textContent).toBe('')
+  expect(update).toHaveBeenLastCalledWith({ refused: { 'en-5': ['aalii', 'squiz'] } })
+  fireEvent.click(screen.getByText('Undo'))
+  expect(update).toHaveBeenLastCalledWith({ refused: { 'en-5': ['aalii'] } })
+})
+
+it('a refused word that gets colours after all was accepted', () => {
+  const update = vi.fn()
+  renderGame(gameWith([]), update)
+  enter('aalii')
+  fireEvent.click(screen.getByTestId('colouring-cancel'))
+  expect(screen.queryByTestId('notice-action')).toBeNull() // known already
+  fireEvent.click(screen.getByTestId('guess-commit'))
+  fireEvent.click(screen.getByTestId('colouring-done'))
+  expect(update).toHaveBeenLastCalledWith({ refused: { 'en-5': [] } })
+})
+
+it('does not enter a first word that the game refuses', () => {
+  renderGame(gameWith([]), undefined, undefined, { openings: { 'en-5': ['aalii', 'moist'] } })
+  fireEvent.click(screen.getByTestId('my-openings'))
+  expect(screen.getByTestId('tile-0-0-0').textContent).toBe('m')
+})
+
+it('remembers an answer that was missing in the dictionary, once', async () => {
+  const update = vi.fn()
+  const solvedBy = (word: string): Partial<Reply> =>
+    ({ unknownGuesses: [word], result: { suggestions: [], boards: [{ candidatesLeft: 0, tier: 1, solvedWord: word, candidates: [] }] } })
+  renderGame(gameWith(['crane']), update)
+  enter('rizzz')
+  for (let pos = 0; pos < 5; pos++) for (let tap = 0; tap < 2; tap++) fireEvent.click(screen.getByTestId(`tile-0-1-${pos}`))
+  await vi.waitFor(() => expect(posted().at(-1)).toMatchObject({ refused: ['aalii'], learned: [], state: { guesses: ['crane', 'rizzz'] } }))
+  expect(update).not.toHaveBeenCalled()
+  await answer(solvedBy('rizzz'))
+  expect(update).toHaveBeenLastCalledWith({ learned: { 'en-5': ['rizzz'] } })
+  cleanup()
+
+  // A game that was solved before: the user may have removed the word from the list on purpose.
+  update.mockClear()
+  FakeWorker.instances = []
+  const session = gameWith(['crane', 'rizzz'])
+  session.state.boards[0].feedback[1] = 242
+  renderGame(session, update)
+  await answer(solvedBy('rizzz'))
+  expect(update).not.toHaveBeenCalled()
 })

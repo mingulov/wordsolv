@@ -28,3 +28,8 @@ it('keeps valid opening words and the last game, and drops impossible ones', () 
   expect(loadSettings().last).toBeUndefined()
   expect(loadSettings().openings['ru-5']).toEqual(['терка', 'пилон', 'судья'])
 })
+
+it('reads the words that the games refused or taught us, and nothing else', () => {
+  localStorage.setItem('wordsolv:settings', JSON.stringify({ refused: { 'ru-5': ['силон'], 'ru-4': ['силон'] }, learned: [1], contextoRefused: ['вот', 5] }))
+  expect(loadSettings()).toMatchObject({ refused: { 'ru-5': ['силон'] }, learned: {}, contextoRefused: ['вот'] })
+})

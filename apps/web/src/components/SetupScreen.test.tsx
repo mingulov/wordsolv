@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from 'vitest'
 import { SettingsContext } from '../App'
 import { I18nProvider } from '../i18n'
 import { loadSessions, newSession, saveSession } from '../state/sessionStore'
+import { defaultSettings } from '../state/settingsStore'
 import type { Session, Settings } from '../state/types'
 import { SetupScreen } from './SetupScreen'
 
@@ -16,10 +17,8 @@ function renderScreen(
   update: (patch: Partial<Settings>) => void = () => {},
 ): void {
   const mockSettings: Settings = {
+    ...defaultSettings(),
     uiLang: 'en',
-    theme: 'auto',
-    glyphs: false,
-    openings: {},
   }
 
   render(
