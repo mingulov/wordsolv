@@ -1,5 +1,5 @@
 import type { CSSProperties, JSX } from 'react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { normalizeWord, type Language } from '@wordsolv/solver-core'
 import { useI18n } from '../i18n'
 import { Icon } from './Icon'
@@ -33,10 +33,12 @@ interface Props {
   dead: Set<string>
   onChange: (value: string) => void
   onEnter: () => void
+  /** Shown between the word and the Enter button. */
+  children?: ReactNode
 }
 
 /** The word being typed and our own keyboard: the one of the phone would cover the boards. */
-export function Entry({ language, length, value, dead, onChange, onEnter }: Props): JSX.Element {
+export function Entry({ language, length, value, dead, onChange, onEnter, children }: Props): JSX.Element {
   const { t } = useI18n()
   const add = (letter: string): void => {
     if (value.length < length) onChange(value + letter)
@@ -71,6 +73,7 @@ export function Entry({ language, length, value, dead, onChange, onEnter }: Prop
         <div className="cells" style={{ '--len': length } as CSSProperties} role="status" aria-label={`${t('entry.word')}: ${value}`} data-testid="entry">
           {Array.from({ length }, (_, i) => <i key={i} className={i === value.length ? 'on' : ''}>{value[i]}</i>)}
         </div>
+        {children}
         <button className="btn primary square" data-testid="guess-commit" aria-label={t('entry.enter')} onClick={onEnter}>
           <Icon name="enter" />
         </button>

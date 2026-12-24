@@ -38,13 +38,19 @@ export default defineConfig({
         theme_color: '#0e1014',
         background_color: '#0e1014',
         display: 'standalone',
+        // Android: share a screenshot from the game straight to this app (public/share.js).
+        share_target: {
+          action: 'shared', method: 'POST', enctype: 'multipart/form-data',
+          params: { files: [{ name: 'picture', accept: ['image/*'] }] },
+        },
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
           { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any maskable' },
         ],
       },
       workbox: {
-        globIgnores: ['preview.png'], // only for other sites
+        globIgnores: ['preview.png', 'share.js'], // for other sites; loaded by the service worker itself
+        importScripts: ['share.js'],
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', 'dict/ru-5.txt', 'dict/en-5.txt', 'dict/*.m0.bin', 'dict/SOURCES.md'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [

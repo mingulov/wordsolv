@@ -6,6 +6,7 @@ import { useI18n } from '../i18n'
 import { gameName } from '../state/gameName'
 import { gameReducer, MAX_GUESSES, rowToColour, solveRowOf, type GameUIState } from '../state/gameReducer'
 import { certainColours, deadLetters } from '../state/position'
+import { canPastePicture, pastePictures, usePastedPictures } from '../state/pictures'
 import { loadSession, saveSession } from '../state/sessionStore'
 import { openingsKey } from '../state/settingsStore'
 import { dictUrlFor, m0UrlFor, m1UrlFor, type Session } from '../state/types'
@@ -21,7 +22,9 @@ import { ImportExportDialog } from './ImportExportDialog'
 import { Notice, type NoticeContent } from './Notice'
 import { OpeningsSheet } from './OpeningsSheet'
 import { PaintPanel } from './PaintPanel'
+import { PictureButton } from './PictureButton'
 import { QualitySheet } from './QualitySheet'
+import { ReadSheet } from './ReadSheet'
 import { SettingsDialog } from './SettingsDialog'
 import { Sheet } from './Sheet'
 import { StorageWarning } from './StorageWarning'
@@ -51,6 +54,7 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
   const [editing, setEditing] = useState<number | null>(null)
   const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
+  const [pictures, setPictures] = useState<Blob[] | null>(null)
   /** A word that is in the list already: entering it once more adds it anyway. */
   const repeated = useRef<string | null>(null)
   /** Words the user was already told about. */
@@ -120,6 +124,24 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
     } else {
       enter([word])
     }
+  }
+
+  const paste = async (): Promise<void> => {
+    setDialog(null)
+    const pasted = await pastePictures()
+    if (pasted.length > 0) setPictures(pasted)
+    else setNotice({ text: t('read.noPicture') })
+  }
+  usePastedPictures(setPictures)
+
+  /** Take over the position from a picture; it can be taken back. */
+  const updateFrom = (next: Session): void => {
+    const before = ui.session
+    setPictures(null)
+    setTyped('')
+    setEditing(null)
+    dispatch({ type: 'replace', session: next })
+    setNotice({ text: t('read.updated'), action: { label: t('notice.undo'), run: () => dispatch({ type: 'replace', session: { ...before, updatedAt: Date.now() } }) } })
   }
 
   const conflictOf = (b: number): number | null => current?.contradictions.find((c) => c.board === b)?.guessIndex ?? null
@@ -202,7 +224,9 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
           dead={deadLetters(state)}
           onChange={setTyped}
           onEnter={submit}
-        />
+        >
+          <PictureButton className="btn square" label={t('read.title')} testId="picture" onPictures={setPictures}><Icon name="camera" /></PictureButton>
+        </Entry>
       </>
     )
   }
@@ -237,9 +261,11 @@ export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX
       <div className="panel">{panel()}</div>
 
       <Notice notice={notice} onClose={() => setNotice(null)} />
+      {pictures && <ReadSheet pictures={pictures} games={[ui.session]} onUpdate={updateFrom} onNew={onImported} onClose={() => setPictures(null)} />}
       {dialog === 'menu' && (
         <Sheet title={gameName(state, i18n)} onClose={() => setDialog(null)}>
           <ul className="menu">
+            {canPastePicture() && <li><button data-testid="menu-paste" onClick={() => void paste()}>{t('read.paste')}</button></li>}
             {menuItem('quality', t('quality.title'), 'menu-quality')}
             {menuItem('openings', t('openings.title'), 'menu-openings')}
             {menuItem('io', t('dialog.importExport'), 'export-open')}

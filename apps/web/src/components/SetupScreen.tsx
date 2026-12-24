@@ -6,14 +6,19 @@ import { useI18n } from '../i18n'
 import { gameDetails, gameName } from '../state/gameName'
 import { MAX_GUESSES, solveRowOf } from '../state/gameReducer'
 import { downloadOwnData } from '../state/ownData'
+import { canPastePicture, pastePictures, usePastedPictures } from '../state/pictures'
 import { deleteDamaged, deleteSession, loadStore, newSession, saveSession } from '../state/sessionStore'
 import type { GameKind, Session } from '../state/types'
 import { AboutDialog } from './AboutDialog'
 import { Icon } from './Icon'
 import { Notice, type NoticeContent } from './Notice'
+import { PictureButton } from './PictureButton'
+import { ReadSheet } from './ReadSheet'
 import { SettingsDialog } from './SettingsDialog'
 
 interface Props {
+  /** Pictures that another app shared with this one. */
+  shared?: Blob[] | null
   onOpen: (s: Session) => void
   onResume: (id: string) => void
   onOpenSemantic: () => void
@@ -54,7 +59,7 @@ function Choice<T extends string | number>({ label, value, options, onChange, te
   )
 }
 
-export function SetupScreen({ onOpen, onResume, onOpenSemantic }: Props): JSX.Element {
+export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }: Props): JSX.Element {
   const i18n = useI18n()
   const { t, lang } = i18n
   const { settings, update } = useSettings()
@@ -67,7 +72,17 @@ export function SetupScreen({ onOpen, onResume, onOpenSemantic }: Props): JSX.El
   const [store, setStore] = useState(loadStore)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
   const [dialog, setDialog] = useState<'settings' | 'about' | null>(null)
+  const [pictures, setPictures] = useState<Blob[] | null>(null)
   const refresh = (): void => setStore(loadStore())
+  usePastedPictures(setPictures)
+  useEffect(() => {
+    if (shared) setPictures(shared)
+  }, [shared])
+  const paste = async (): Promise<void> => {
+    const pasted = await pastePictures()
+    if (pasted.length > 0) setPictures(pasted)
+    else setNotice({ text: t('read.noPicture') })
+  }
 
   useEffect(() => {
     window.addEventListener('storage', refresh)
@@ -140,7 +155,14 @@ export function SetupScreen({ onOpen, onResume, onOpenSemantic }: Props): JSX.El
           <b>{t('setup.contexto')}</b>
           <span>{t('setup.contextoHint')}</span>
         </button>
+        <PictureButton className="card" testId="picture" onPictures={setPictures}>
+          <Icon name="camera" />
+          <b>{t('read.start')}</b>
+          <span>{t('read.startHint')}</span>
+        </PictureButton>
       </div>
+
+      {canPastePicture() && <button className="link" data-testid="picture-paste" onClick={() => void paste()}>{t('read.paste')}</button>}
 
       <details className="other" data-testid="setup-other">
         <summary>{t('setup.other')}</summary>
@@ -203,6 +225,15 @@ export function SetupScreen({ onOpen, onResume, onOpenSemantic }: Props): JSX.El
       <footer><button className="link" data-testid="about-open" onClick={() => setDialog('about')}>{t('dialog.about')}</button></footer>
 
       <Notice notice={notice} onClose={() => setNotice(null)} />
+      {pictures && (
+        <ReadSheet
+          pictures={pictures}
+          games={store.sessions.filter((s) => s.state.guesses.length > 0)}
+          onUpdate={onOpen}
+          onNew={onOpen}
+          onClose={() => setPictures(null)}
+        />
+      )}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
       {dialog === 'about' && <AboutDialog onClose={() => setDialog(null)} />}
     </div>

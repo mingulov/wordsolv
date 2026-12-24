@@ -5,6 +5,7 @@ import { GameScreen } from './components/GameScreen'
 import { SemanticScreen } from './components/SemanticScreen'
 import { SetupScreen } from './components/SetupScreen'
 import { UpdateToast } from './components/UpdateToast'
+import { takeSharedPictures } from './state/pictures'
 import { loadSession, newSession, saveSession } from './state/sessionStore'
 import { loadSettings, saveSettings } from './state/settingsStore'
 import type { Session, Settings } from './state/types'
@@ -65,6 +66,13 @@ export function App(): JSX.Element {
     if (hash.startsWith(gameHash('')) && !session) go(listUrl(), true) // deleted, or a wrong address
   }, [hash, session])
 
+  const [shared, setShared] = useState<Blob[] | null>(null)
+  useEffect(() => {
+    if (hash !== '#/shared') return
+    go(listUrl(), true)
+    void takeSharedPictures().then((pictures) => pictures.length > 0 && setShared(pictures))
+  }, [hash])
+
   const open = (s: Session, replace = false): void => {
     saveSession(s)
     setCreated(s)
@@ -98,7 +106,7 @@ export function App(): JSX.Element {
         ) : session ? (
           <GameScreen key={session.id} session={session} onExit={exit} onImported={(s) => open(s, true)} onAgain={again} />
         ) : (
-          <SetupScreen onOpen={(s) => open(s)} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
+          <SetupScreen shared={shared} onOpen={(s) => { setShared(null); open(s) }} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
         )}
         <UpdateToast />
       </SettingsContext.Provider>

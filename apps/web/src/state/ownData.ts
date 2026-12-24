@@ -1,6 +1,6 @@
 /** Everything this app keeps on the device. Other projects share the same web origin, so never touch anything else. */
 const OWN_KEY = /^wordsolv[:.]/
-const OWN_CACHES = ['dict-assets', 'move1-books', 'semantic-vectors', 'semantic-meta']
+const OWN_CACHES = ['dict-assets', 'move1-books', 'semantic-vectors', 'semantic-meta', 'shared-pictures']
 
 export function ownData(): Record<string, string> {
   const data: Record<string, string> = {}
