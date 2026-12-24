@@ -1,6 +1,6 @@
 # Changes
 
-## 1.0.0 (2026-12-24)
+## 1.0.0 (2026-12-25)
 
 The app:
 - A new screen for phones held upright: all boards, the advice and the keyboard are visible without scrolling, and colours are
