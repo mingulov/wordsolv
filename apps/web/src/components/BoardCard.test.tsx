@@ -6,7 +6,7 @@ import { newSession } from '../state/sessionStore'
 import { BoardCard } from './BoardCard'
 
 function ui(): GameUIState {
-  let s: GameUIState = { session: newSession('en', 3, 1, 8, 'auto'), recheck: {} }
+  let s: GameUIState = { session: newSession('en', 3, 1, 8, 'auto'), undone: [] }
   s = gameReducer(s, { type: 'commitGuess', word: 'bat' })
   return s
 }

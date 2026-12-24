@@ -58,45 +58,91 @@ describe('SemanticScreen', () => {
     await waitFor(() => expect(screen.getByTestId('rejected-list').textContent).toContain('смартфон'))
   })
 
-  // Not in the brief's own test list, but required by the task instructions:
-  // "duplicate detection is dropped" must be a failing scenario. Covers both
-  // duplicate sources — an already-guessed word, and a word already recorded
-  // as rejected — since `isKnown` in the component checks both arrays.
-  it('shows a duplicate error and does not re-add an already-guessed word', async () => {
+  const add = (word: string, rank: string): void => {
+    fireEvent.change(screen.getByLabelText(/слово/i), { target: { value: word } })
+    fireEvent.change(screen.getByLabelText(/ранг|номер/i), { target: { value: rank } })
+    fireEvent.click(screen.getByRole('button', { name: /добав/i }))
+  }
+  const reject = (word: string): void => {
+    fireEvent.change(screen.getByLabelText(/слово/i), { target: { value: word } })
+    fireEvent.click(screen.getByTestId('semantic-notfound'))
+  }
+  const rows = (): (string | null)[] => screen.queryAllByTestId('guess-row').map((n) => n.querySelector('.guess-text')!.textContent)
+  const undo = (): void => void fireEvent.click(screen.getByTestId('notice-action'))
+  const paste = (text: string): void => {
+    fireEvent.change(screen.getByTestId('semantic-paste-text'), { target: { value: text } })
+    fireEvent.click(screen.getByTestId('semantic-paste-apply'))
+  }
+
+  it('entering a word again corrects its number, with undo', () => {
     view()
-    fireEvent.change(screen.getByLabelText(/слово/i), { target: { value: 'снег' } })
-    fireEvent.change(screen.getByLabelText(/ранг|номер/i), { target: { value: '206' } })
-    fireEvent.click(screen.getByRole('button', { name: /добав/i }))
-    await waitFor(() => expect(screen.getByText('снег')).toBeTruthy())
+    add('снег', '206')
+    add('снег', '300')
+    expect(rows()).toEqual(['снег 300'])
+    undo()
+    expect(rows()).toEqual(['снег 206'])
+  })
 
-    fireEvent.change(screen.getByLabelText(/слово/i), { target: { value: 'снег' } })
-    fireEvent.change(screen.getByLabelText(/ранг|номер/i), { target: { value: '300' } })
-    fireEvent.click(screen.getByRole('button', { name: /добав/i }))
+  it('moves a word between guesses and rejected words', () => {
+    view()
+    reject('смартфон')
+    add('смартфон', '50')
+    expect(rows()).toEqual(['смартфон 50'])
+    expect(screen.getByTestId('rejected-list').textContent).not.toContain('смартфон')
+    reject('смартфон')
+    expect(rows()).toEqual([])
+    expect(screen.getByTestId('rejected-list').textContent).toContain('смартфон')
+  })
 
-    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
-    expect(screen.getAllByTestId('guess-row')).toHaveLength(1)
-    expect(screen.getByText('206')).toBeTruthy() // rank was not overwritten
-    expect(screen.queryByText('300')).toBeNull()
+  it('removes a guess and a rejected word, with undo', () => {
+    view()
+    add('снег', '206')
+    reject('смартфон')
+    fireEvent.click(screen.getByTestId('remove-снег'))
+    expect(rows()).toEqual([])
+    undo()
+    expect(rows()).toEqual(['снег 206'])
+    fireEvent.click(screen.getByTestId('remove-смартфон'))
+    expect(screen.getByTestId('rejected-list').textContent).toBe('')
+  })
+
+  it('a tap on a guess puts it into the form', () => {
+    view()
+    add('снег', '206')
+    fireEvent.click(screen.getByTestId('edit-снег'))
+    expect((screen.getByTestId('semantic-word') as HTMLInputElement).value).toBe('снег')
+    expect((screen.getByTestId('semantic-rank') as HTMLInputElement).value).toBe('206')
+  })
+
+  it.each(['', '   ', 'Реклама', '# note'])('a paste without a guess (%j) changes nothing', (text) => {
+    view()
+    add('снег', '206')
+    paste(text)
+    expect(rows()).toEqual(['снег 206'])
+    expect(screen.getByRole('alert')).toBeTruthy()
+  })
+
+  it('a partial paste is added to the game, with undo', () => {
+    view()
+    add('снег', '206')
+    paste('лес 40')
+    expect(rows()).toEqual(['лес 40', 'снег 206'])
+    undo()
+    expect(rows()).toEqual(['снег 206'])
+  })
+
+  it('warns when it cannot save', () => {
+    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full') })
+    view()
+    add('снег', '206')
+    expect(screen.getByTestId('storage-warning')).toBeTruthy()
+    vi.restoreAllMocks()
   })
 
   it('does not crash when localStorage holds a corrupt session', () => {
     localStorage.setItem('wordsolv.semantic.v1', 'not json{{{')
     expect(() => view()).not.toThrow()
     expect(screen.getAllByTestId('rejected-list')).toHaveLength(1)
-  })
-
-  it('shows a duplicate error when the word was already rejected', async () => {
-    view()
-    fireEvent.change(screen.getByLabelText(/слово/i), { target: { value: 'смартфон' } })
-    fireEvent.click(screen.getByRole('button', { name: /не найдено/i }))
-    await waitFor(() => expect(screen.getByTestId('rejected-list').textContent).toContain('смартфон'))
-
-    fireEvent.change(screen.getByLabelText(/слово/i), { target: { value: 'смартфон' } })
-    fireEvent.change(screen.getByLabelText(/ранг|номер/i), { target: { value: '50' } })
-    fireEvent.click(screen.getByRole('button', { name: /добав/i }))
-
-    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
-    expect(screen.queryAllByTestId('guess-row')).toHaveLength(0)
   })
 
   it('starts a new game immediately when the board is empty', async () => {

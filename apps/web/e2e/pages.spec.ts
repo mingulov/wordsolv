@@ -30,6 +30,7 @@ async function playOneTurn(page: Page): Promise<void> {
   await expect(page.getByTestId('suggestion-0')).toContainText('терка', { timeout: 30_000 })
   await page.getByTestId('suggestion-0').click()
   await page.getByTestId('guess-commit').click()
+  await page.getByTestId('colouring-done').click()
   await expect(page.getByTestId('suggestion-0')).not.toContainText('терка', { timeout: 30_000 })
 }
 

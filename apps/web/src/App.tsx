@@ -1,12 +1,13 @@
 import type { JSX } from 'react'
-import { createContext, useContext, useEffect, useState } from 'react'
+import { createContext, useContext, useEffect, useMemo, useState } from 'react'
 import { I18nProvider } from './i18n'
 import { GameScreen } from './components/GameScreen'
 import { SemanticScreen } from './components/SemanticScreen'
 import { SetupScreen } from './components/SetupScreen'
 import { UpdateToast } from './components/UpdateToast'
+import { loadSession, saveSession } from './state/sessionStore'
 import { loadSettings, saveSettings } from './state/settingsStore'
-import type { GameFamily, Session, Settings } from './state/types'
+import type { Session, Settings } from './state/types'
 
 interface SettingsCtx {
   settings: Settings
@@ -19,13 +20,56 @@ export function useSettings(): SettingsCtx {
   return ctx
 }
 
+/** The address decides what is shown, so that a reload and the Back button work: `#/game/<id>`, `#/contexto` or the list. */
+const gameHash = (id: string): string => `#/game/${id}`
+const listUrl = (): string => location.pathname + location.search
+
+function useHash(): string {
+  const [hash, setHash] = useState(location.hash)
+  useEffect(() => {
+    const update = (): void => setHash(location.hash)
+    window.addEventListener('popstate', update)
+    window.addEventListener('hashchange', update)
+    return () => {
+      window.removeEventListener('popstate', update)
+      window.removeEventListener('hashchange', update)
+    }
+  }, [])
+  return hash
+}
+
+/** Go to `url`; `replace` leaves no way back to the current page. */
+function go(url: string, replace = false): void {
+  if (replace) history.replaceState(history.state, '', url)
+  else history.pushState({ fromList: true }, '', url)
+  window.dispatchEvent(new PopStateEvent('popstate'))
+}
+
+function exit(): void {
+  if (history.state?.fromList) history.back()
+  else go(listUrl(), true)
+}
+
 export function App(): JSX.Element {
   const [settings, setSettings] = useState<Settings>(loadSettings)
-  const [active, setActive] = useState<Session | null>(null)
-  // Two unrelated game families sharing only this shell (settings, i18n) —
-  // see CLAUDE.md. Wordle is the default; only an explicit choice on
-  // SetupScreen ever flips this to 'semantic'.
-  const [family, setFamily] = useState<GameFamily>('wordle')
+  const hash = useHash()
+  // The last game created here; needed only if it could not be stored.
+  const [created, setCreated] = useState<Session | null>(null)
+  const session = useMemo(() => {
+    const id = hash.startsWith(gameHash('')) ? hash.slice(gameHash('').length) : null
+    if (id === null) return null
+    return loadSession(id) ?? (created?.id === id ? created : null)
+  }, [hash, created])
+
+  useEffect(() => {
+    if (hash.startsWith(gameHash('')) && !session) go(listUrl(), true) // deleted, or a wrong address
+  }, [hash, session])
+
+  const open = (s: Session, replace = false): void => {
+    saveSession(s)
+    setCreated(s)
+    go(gameHash(s.id), replace)
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
@@ -44,12 +88,12 @@ export function App(): JSX.Element {
   return (
     <I18nProvider lang={settings.uiLang}>
       <SettingsContext.Provider value={{ settings, update }}>
-        {family === 'semantic' ? (
-          <SemanticScreen onExit={() => setFamily('wordle')} />
-        ) : active === null ? (
-          <SetupScreen onOpen={setActive} onOpenSemantic={() => setFamily('semantic')} />
+        {hash === '#/contexto' ? (
+          <SemanticScreen onExit={exit} />
+        ) : session ? (
+          <GameScreen key={session.id} session={session} onExit={exit} onImported={(s) => open(s, true)} />
         ) : (
-          <GameScreen key={active.id} session={active} onExit={() => setActive(null)} onImported={setActive} />
+          <SetupScreen onOpen={open} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
         )}
         <UpdateToast />
       </SettingsContext.Provider>

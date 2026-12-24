@@ -79,11 +79,17 @@ override current scoring. `dictHash` in each asset catches dictionary changes bu
 
 ### Web app (`apps/web`)
 
-React 18 + Vite 6 + vite-plugin-pwa. Two screens only: `SetupScreen` ↔ `GameScreen` (`App.tsx`), with settings/i18n via context. UI strings live in `src/i18n/{en,ru}.ts` — both files must stay key-identical.
+React 18 + Vite 6 + vite-plugin-pwa. Three screens, chosen by the address (`App.tsx`): the list (`SetupScreen`), `#/game/<id>` (`GameScreen`) and `#/contexto` (`SemanticScreen`), with settings/i18n via context. UI strings live in `src/i18n/{en,ru}.ts` — both files must stay key-identical.
 
 Solving runs in a Web Worker (`src/worker/`). The protocol is request/reply keyed by a monotonically increasing `id`: the worker drops queued requests older than `latest`, and `useSolver` ignores replies whose id isn't current. The worker caches dictionaries, opening books, pattern tables and per-row ratings per language+length across requests, so it is stateful and long-lived; `useSolver` respawns it once on crash and replays the last request.
 
-`gameReducer.ts` owns the board-editing rules. The key one: once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. Un-solving a row flags the later rows for user recheck instead of silently keeping stale colors.
+`gameReducer.ts` owns the board-editing rules:
+- A new word sets `colouring`. Until the user confirms its colours, no advice is requested and no other word can be entered.
+- Once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. The user's own colours for those rows stay in `covered` and return if the solve row changes; rows played after the solve never had any, so they are flagged in `recheck`.
+
+Saved data (`state/storage.ts`, `sessionStore.ts`, `semanticSession.ts`) outlives every version of the app, so keep it readable by older and newer ones: new `Session` fields are optional, unknown or newer entries stay untouched, and the storage keys, `storageVersion 1`, `schemaVersion 1` and the cache names never change. `useAutosave` saves every change at once and takes over what another window saved instead of overwriting it.
+
+A solver reply belongs to one exact `GameState` (`replyState` in `useSolver`): never combine its board data with another state.
 
 Deployment base path is derived at build time from `GITHUB_REPOSITORY` (`pagesBase()` in `vite.config.ts`): `/` for `*.github.io`, `/<repo>/` otherwise. Never hardcode a base; use `import.meta.env.BASE_URL` (see `dictUrlFor`).
 

@@ -1,28 +1,77 @@
-import { newSemanticState, parseSemanticState, type SemanticState } from '@wordsolv/semantic-core'
+import { newSemanticState, parseSemanticState, type Observation, type SemanticState } from '@wordsolv/semantic-core'
+import { read, setAside, write, type SaveResult } from './storage'
 
 const KEY = 'wordsolv.semantic.v1'
 const PROVIDER_ID = 'contextno-ru'
 
-/** Loads the persisted semantic session, or a fresh empty state when storage
- * is empty or holds something `parseSemanticState` rejects (corrupt JSON, a
- * bad shape, a schema version bump, etc.) — this must never throw. */
-export function loadSemanticSession(): SemanticState {
-  const raw = localStorage.getItem(KEY)
-  if (!raw) return newSemanticState(PROVIDER_ID)
+/** What this window last read or wrote. Anything else in storage comes from another window. */
+let base: string | null = null
+
+const isNewer = (raw: string): boolean => {
   try {
-    return parseSemanticState(JSON.parse(raw))
+    return JSON.parse(raw).schemaVersion > 1
   } catch {
+    return false
+  }
+}
+
+export function loadSemanticSession(): SemanticState {
+  base = read(KEY)
+  if (!base || isNewer(base)) return newSemanticState(PROVIDER_ID)
+  try {
+    return parseSemanticState(JSON.parse(base))
+  } catch {
+    setAside(KEY, base)
+    base = null
     return newSemanticState(PROVIDER_ID)
   }
 }
 
-/** Persists the session. Best-effort: a full/unavailable localStorage should
- * not crash the screen, so failures are swallowed like `sessionStore.ts`'s
- * `deleteSession` does for the Wordle path. */
-export function saveSemanticSession(state: SemanticState): void {
-  try {
-    localStorage.setItem(KEY, JSON.stringify(state))
-  } catch {
-    /* saving is best-effort */
+/** The game that another window saved since this one last looked, or null. */
+export function otherWindowsGame(): SemanticState | null {
+  const now = read(KEY)
+  return now === null || now === base || isNewer(now) ? null : loadSemanticSession()
+}
+
+export function saveSemanticSession(state: SemanticState): SaveResult<SemanticState> {
+  const now = read(KEY)
+  if (now !== null && isNewer(now)) return 'newer'
+  const theirs = otherWindowsGame()
+  if (theirs) return theirs
+  base = JSON.stringify(state)
+  return write(KEY, base)
+}
+
+export interface Merged {
+  state: SemanticState
+  /** Words that were not in the game before. */
+  added: number
+  /** The paste was from another game and replaced this one. */
+  replaced: boolean
+}
+
+const rankOf = (o: Observation): number => (o.feedback.kind === 'rank' ? o.feedback.rank : NaN)
+
+/**
+ * Add pasted words to the game; for words in both, the paste wins. Numbers never change within one game, so a paste
+ * that mostly disagrees with the game (at least twice: one difference is a corrected typo) is from another game.
+ */
+export function mergePaste(current: SemanticState, pasted: SemanticState): Merged {
+  const ranks = new Map(current.observations.map((o) => [o.word, rankOf(o)]))
+  const shared = pasted.observations.filter((o) => ranks.has(o.word))
+  const different = shared.filter((o) => ranks.get(o.word) !== rankOf(o)).length
+  if (different >= 2 && different > shared.length - different)
+    return { state: pasted, added: pasted.observations.length + pasted.rejected.length, replaced: true }
+
+  const known = new Set([...ranks.keys(), ...current.rejected])
+  const inPaste = new Set([...pasted.observations.map((o) => o.word), ...pasted.rejected])
+  return {
+    state: {
+      ...current,
+      observations: [...current.observations.filter((o) => !inPaste.has(o.word)), ...pasted.observations],
+      rejected: [...current.rejected.filter((w) => !inPaste.has(w)), ...pasted.rejected],
+    },
+    added: [...inPaste].filter((w) => !known.has(w)).length,
+    replaced: false,
   }
 }

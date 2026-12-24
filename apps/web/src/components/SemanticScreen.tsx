@@ -1,12 +1,15 @@
 import type { JSX } from 'react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   newSemanticState, normalizeWord, parsePaste, serializeState,
   type Observation, type SemanticState,
 } from '@wordsolv/semantic-core'
 import { useI18n } from '../i18n'
-import { loadSemanticSession, saveSemanticSession } from '../state/semanticSession'
+import { loadSemanticSession, mergePaste, otherWindowsGame, saveSemanticSession } from '../state/semanticSession'
+import { useAutosave } from '../state/useAutosave'
 import { useSemanticSolver } from '../worker/useSemanticSolver'
+import { Notice, type NoticeContent } from './Notice'
+import { StorageWarning } from './StorageWarning'
 
 const SUGGEST_LIMIT = 10
 
@@ -26,21 +29,46 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   const [pasteText, setPasteText] = useState('')
   const [pasteWarnings, setPasteWarnings] = useState<string[]>([])
   const [confirmingNew, setConfirmingNew] = useState(false)
+  const [notice, setNotice] = useState<NoticeContent | null>(null)
 
   const { result, busy, error } = useSemanticSolver(session, SUGGEST_LIMIT)
 
-  useEffect(() => saveSemanticSession(session), [session])
+  const saveStatus = useAutosave(session, {
+    save: saveSemanticSession,
+    changed: otherWindowsGame,
+    adopt: (theirs) => {
+      setSession(theirs)
+      setNotice({ text: t('game.otherWindow') })
+    },
+  })
+
+  /** Change the game and offer to take the change back. */
+  const change = (next: SemanticState, text: string): void => {
+    setSession(next)
+    setNotice({ text, action: { label: t('notice.undo'), run: () => setSession(session) } })
+  }
 
   const isKnown = (w: string): boolean =>
     session.observations.some((o) => o.word === w) || session.rejected.includes(w)
 
+  const without = (w: string): SemanticState => ({
+    ...session,
+    observations: session.observations.filter((o) => o.word !== w),
+    rejected: session.rejected.filter((r) => r !== w),
+  })
+
+  /** Put a word in its new place; if it was in the game already, this is a correction that can be undone. */
+  const place = (w: string, next: SemanticState): void => {
+    setFormError(null)
+    setWord('')
+    setRank('')
+    if (isKnown(w)) change(next, t('semantic.corrected').replace('{word}', w))
+    else setSession(next)
+  }
+
   const addGuess = (): void => {
     const w = normalizeWord(word)
     if (w === '') return
-    if (isKnown(w)) {
-      setFormError(t('semantic.errDuplicate'))
-      return
-    }
     const trimmedRank = rank.trim()
     // Digits-only, so "2e3"/"0x10"/"3.5"/"-5" (all of which `Number()` would
     // otherwise happily parse) are rejected rather than silently accepted.
@@ -53,33 +81,45 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
       setFormError(t('semantic.errRank'))
       return
     }
-    setFormError(null)
-    setSession((s) => ({
-      ...s,
-      observations: [...s.observations, { word: w, feedback: { kind: 'rank', rank: rankNum } }],
-    }))
-    setWord('')
-    setRank('')
+    const rest = without(w)
+    place(w, { ...rest, observations: [...rest.observations, { word: w, feedback: { kind: 'rank', rank: rankNum } }] })
   }
 
   const addRejected = (): void => {
     const w = normalizeWord(word)
     if (w === '') return
-    if (isKnown(w)) {
-      setFormError(t('semantic.errDuplicate'))
-      return
-    }
-    setFormError(null)
-    setSession((s) => ({ ...s, rejected: [...s.rejected, w] }))
-    setWord('')
+    const rest = without(w)
+    place(w, { ...rest, rejected: [...rest.rejected, w] })
   }
+
+  const edit = (w: string, r: number | null): void => {
+    setWord(w)
+    setRank(r === null ? '' : String(r))
+    setFormError(null)
+  }
+
+  const removeButton = (w: string): JSX.Element => (
+    <button
+      className="remove"
+      data-testid={`remove-${w}`}
+      aria-label={t('semantic.remove').replace('{word}', w)}
+      onClick={() => change(without(w), t('semantic.removed').replace('{word}', w))}
+    >
+      ×
+    </button>
+  )
 
   const applyPaste = (): void => {
     try {
       const parsed = parsePaste(pasteText, session.providerId)
+      if (parsed.state.observations.length + parsed.state.rejected.length === 0) {
+        setFormError(t('semantic.pasteNothing'))
+        return
+      }
       setFormError(null)
       setPasteWarnings(parsed.warnings)
-      setSession(parsed.state)
+      const { state, added, replaced } = mergePaste(session, parsed.state)
+      change(state, replaced ? t('semantic.pasteReplaced') : t('semantic.pasteMerged').replace('{n}', String(added)))
       setPasteText('')
     } catch (e) {
       setFormError(e instanceof Error ? e.message : String(e))
@@ -124,6 +164,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
         )}
       </div>
 
+      <StorageWarning status={saveStatus} />
       {error && <p className="banner error">{error}</p>}
       {busy && !result && <p className="banner">{t('semantic.loadingAssets')}</p>}
       {solved && <p className="banner" data-testid="semantic-solved">🎉 {t('semantic.solved')}</p>}
@@ -163,7 +204,10 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
         <ul className="semantic-guesses">
           {sortedGuesses.map((o) => (
             <li key={o.word} data-testid="guess-row">
-              <strong>{o.word}</strong> <span>{rankOf(o) ?? '—'}</span>
+              <button className="guess-text" data-testid={`edit-${o.word}`} onClick={() => edit(o.word, rankOf(o))}>
+                <strong>{o.word}</strong> <span>{rankOf(o) ?? '—'}</span>
+              </button>
+              {removeButton(o.word)}
               {unvectorised.has(o.word) && <span className="dim"> · {t('semantic.unvectorised')}</span>}
             </li>
           ))}
@@ -173,7 +217,11 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
       <section>
         <h2>{t('semantic.rejected')}</h2>
         <ul className="dim" data-testid="rejected-list">
-          {session.rejected.map((w) => <li key={w}>{w}</li>)}
+          {session.rejected.map((w) => (
+            <li key={w}>
+              {w} {removeButton(w)}
+            </li>
+          ))}
         </ul>
       </section>
 
@@ -217,6 +265,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
         <h2>{t('semantic.export')}</h2>
         <textarea data-testid="semantic-export-text" readOnly rows={4} style={{ width: '100%' }} value={exported} />
       </section>
+      <Notice notice={notice} onClose={() => setNotice(null)} />
     </div>
   )
 }

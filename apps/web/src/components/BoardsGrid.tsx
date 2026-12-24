@@ -1,18 +1,18 @@
 import type { JSX } from 'react'
 import { useState, type Dispatch } from 'react'
-import type { GameState } from '@wordsolv/solver-core'
-import type { GameAction } from '../state/gameReducer'
+import { recheckRowsOf, type GameAction } from '../state/gameReducer'
+import type { Session } from '../state/types'
 import type { ResultReply } from '../worker/protocol'
 import { BoardCard } from './BoardCard'
 
 interface Props {
-  state: GameState
+  session: Session
   dispatch: Dispatch<GameAction>
-  recheck: Record<number, number[]>
   reply: ResultReply | null
 }
 
-export function BoardsGrid({ state, dispatch, recheck, reply }: Props): JSX.Element {
+export function BoardsGrid({ session, dispatch, reply }: Props): JSX.Element {
+  const { state } = session
   const compact = state.boardCount > 4
   const [expandedBoard, setExpandedBoard] = useState(0)
   return (
@@ -23,7 +23,7 @@ export function BoardsGrid({ state, dispatch, recheck, reply }: Props): JSX.Elem
           state={state}
           board={b}
           dispatch={dispatch}
-          recheckRows={recheck[b] ?? []}
+          recheckRows={recheckRowsOf(session, b)}
           summary={reply?.result.boards[b] ?? null}
           contradiction={reply?.contradictions.find((c) => c.board === b)?.guessIndex ?? null}
           expanded={!compact || expandedBoard === b}
