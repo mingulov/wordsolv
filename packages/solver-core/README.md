@@ -24,7 +24,7 @@ suggest(game, dict).suggestions[0]     // { word, score, source, isCandidateFor 
 - **`openPart(state)`** — for games whose boards open one after another (`state.open`): the part that advice can be about.
   Give this to `suggest`.
 - **`withOwnWords(dict, refused, answers)`** — the same dictionary for one user: without words that their game refuses, and
-  with answers that we don't have. Refused words come back only when nothing else fits a board.
+  with answers that we don't have.
 - **`scoreGuess(guess, answer) → Pattern`** — the colours of a guess as one number: base 3, digit `i` is position `i`
   (0 gray, 1 yellow, 2 green). `patternToString` and `stringToPattern` convert it.
 - **`rateGuessRow(state, row, dict, opts?, book?)`** — how good a played word was, compared with the best word at that time.

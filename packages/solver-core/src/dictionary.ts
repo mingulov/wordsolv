@@ -9,7 +9,7 @@ export interface Dictionary {
   words: string[]
   t1Count: number
   index: Map<string, number>
-  /** What `withOwnWords` added: words that are never suggested, and how many of the last `words` are answers it added. */
+  /** What `withOwnWords` added: words that are never suggested and never an answer, and how many of the last `words` are answers it added. */
   refused?: ReadonlySet<string>
   ownCount?: number
 }
@@ -74,8 +74,8 @@ export function boardView(
   feedback: Pattern[],
 ): { candidates: string[]; tier: 1 | 2 } {
   const { words, t1Count, refused, ownCount = 0 } = dict
-  const likely = [...words.slice(0, t1Count), ...words.slice(words.length - ownCount)]
-  const t1 = filterCandidates(refused?.size ? likely.filter((w) => !refused.has(w)) : likely, guesses, feedback)
+  const fitting = (list: string[]): string[] => filterCandidates(refused?.size ? list.filter((w) => !refused.has(w)) : list, guesses, feedback)
+  const t1 = fitting([...words.slice(0, t1Count), ...words.slice(words.length - ownCount)])
   if (t1.length > 0) return { candidates: t1, tier: 1 }
-  return { candidates: filterCandidates(words, guesses, feedback), tier: 2 }
+  return { candidates: fitting(words), tier: 2 }
 }

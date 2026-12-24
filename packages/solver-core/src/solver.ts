@@ -37,7 +37,8 @@ export function exactBest(
   opts: SolverOptions,
   allowed: ((word: string) => boolean) | null = null,
 ): { word: string; winProb: number } | null {
-  if (guessesLeft === 1) return null // the ordinary score is exact then, and it knows which words are common
+  // With one guess the ordinary score is exact, and it knows which words are common. With none there is nothing to search.
+  if (guessesLeft <= 1) return null
   const active = boards.filter((bc) => bc.solvedWord === null)
   let joint = 1
   for (const bc of active) {
