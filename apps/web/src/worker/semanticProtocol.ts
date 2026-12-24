@@ -3,7 +3,6 @@ import type { SemanticResult, SemanticState } from '@wordsolv/semantic-core'
 export interface SemanticAssetUrls {
   vectors: string
   probes: string
-  profiles: string
   suggestable: string
 }
 

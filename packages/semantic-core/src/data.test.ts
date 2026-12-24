@@ -1,7 +1,9 @@
-import { readFileSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { parsePaste } from './gamefile'
 import { assertProbeLadderMatches, parseProbeLadder } from './probe'
+import { CONTEXTNO_RU } from './profile'
 import { isSuggestable, parseSuggestable } from './suggestable'
 import { normalizeWord } from './types'
 import { parseVectors } from './vectors'
@@ -28,9 +30,16 @@ it('never suggests words that the game refuses, fragments, abbreviations or name
 })
 
 it('can suggest every word that the game is known to accept', () => {
-  const gold = join(import.meta.dirname, '../../../docs/superpowers/specs/assets/contextno-gold-40x300.json')
-  const lists = JSON.parse(readFileSync(gold, 'utf8')) as Record<string, string[]>
+  const lists = JSON.parse(readFileSync(join(dict, 'recorded', 'neighbours.json'), 'utf8')) as Record<string, string[]>
   const words = Object.entries(lists).flat(2).map(normalizeWord).filter((w) => vectors.index.has(w) && !refused.includes(w))
   expect(words.length).toBeGreaterThan(5000)
   expect(words.filter((w) => !suggestable(w))).toEqual([])
+})
+
+it('starts only with probe words that the game is known to accept', () => {
+  const games = readdirSync(join(dict, 'recorded', 'games')).map((f) => parsePaste(readFileSync(join(dict, 'recorded', 'games', f), 'utf8'), CONTEXTNO_RU.id).state)
+  const accepted = new Set(games.flatMap((g) => g.observations.map((o) => o.word)))
+  expect(games).toHaveLength(5)
+  expect(ladder.probes.filter((w) => !accepted.has(w))).toEqual([])
+  for (const word of games.flatMap((g) => g.rejected)) expect(refused, word).toContain(word)
 })

@@ -1,15 +1,14 @@
-export const VERSION = '0.1.0'
 export {
   newSemanticState, normalizeWord, parseRank, parseSemanticState, parseWord,
-  type Feedback, type Observation, type PriorLambdaBreakpoint, type ProviderProfile,
+  type Feedback, type Observation,
   type SemanticResult, type SemanticState, type SemanticSuggestion,
 } from './types'
-export { parseProfiles } from './profile'
+export { CONTEXTNO_RU, type Profile } from './profile'
 export {
   VECTOR_ASSET_VERSION, parseVectors, serializeVectors, similarityTo, type VectorSet,
 } from './vectors'
 export { RankCache, predictedRanks } from './ranks'
-export { rankCandidates, resolvePriorLambda, scoreCandidates, type FitObservation } from './fit'
+export { rankCandidates, scoreCandidates, type FitObservation } from './fit'
 export {
   assertProbeLadderMatches, nextProbes, parseProbeLadder, type ProbeLadder,
 } from './probe'

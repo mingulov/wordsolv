@@ -61,7 +61,8 @@ data rather than a hardcoded "noun lemmas".
 
 ## 3. Evidence base
 
-Eleven experiments. Fixtures preserved under `docs/superpowers/specs/assets/`:
+Eleven experiments. The fixtures are now in `packages/semantic-core/dict/recorded/` (`neighbours.json`, `games/trava.txt`);
+the scripts are in the git history (`docs/superpowers/specs/assets/`, commit 9f13933). Fixtures:
 
 - `contextno-gold-40x300.json` — 40 secrets × 300 ranked neighbours from `/first-words`
 - `contextno-game30.json` — game #30 (secret `трава`), 82 real (word, rank) pairs and 26

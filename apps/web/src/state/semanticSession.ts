@@ -1,8 +1,7 @@
-import { newSemanticState, parseSemanticState, type Observation, type SemanticState } from '@wordsolv/semantic-core'
+import { CONTEXTNO_RU, newSemanticState, parseSemanticState, type SemanticState } from '@wordsolv/semantic-core'
 import { read, setAside, write, type SaveResult } from './storage'
 
 const KEY = 'wordsolv.semantic.v1'
-const PROVIDER_ID = 'contextno-ru'
 
 /** What this window last read or wrote. Anything else in storage comes from another window. */
 let base: string | null = null
@@ -17,19 +16,19 @@ const isNewer = (raw: string): boolean => {
 
 function parseStored(raw: string): SemanticState {
   const state = parseSemanticState(JSON.parse(raw))
-  if (state.providerId !== PROVIDER_ID) throw new Error(`unknown provider "${state.providerId}"`)
+  if (state.providerId !== CONTEXTNO_RU.id) throw new Error(`unknown provider "${state.providerId}"`)
   return state
 }
 
 export function loadSemanticSession(): SemanticState {
   base = read(KEY)
-  if (!base || isNewer(base)) return newSemanticState(PROVIDER_ID)
+  if (!base || isNewer(base)) return newSemanticState(CONTEXTNO_RU.id)
   try {
     return parseStored(base)
   } catch {
     setAside(KEY, base)
     base = null
-    return newSemanticState(PROVIDER_ID)
+    return newSemanticState(CONTEXTNO_RU.id)
   }
 }
 
@@ -67,16 +66,14 @@ export interface Merged {
   replaced: boolean
 }
 
-const rankOf = (o: Observation): number => (o.feedback.kind === 'rank' ? o.feedback.rank : NaN)
-
 /**
  * Add pasted words to the game; for words in both, the paste wins. Numbers never change within one game, so a paste
  * that mostly disagrees with the game (at least twice: one difference is a corrected typo) is from another game.
  */
 export function mergePaste(current: SemanticState, pasted: SemanticState): Merged {
-  const ranks = new Map(current.observations.map((o) => [o.word, rankOf(o)]))
+  const ranks = new Map(current.observations.map((o) => [o.word, o.feedback.rank]))
   const shared = pasted.observations.filter((o) => ranks.has(o.word))
-  const different = shared.filter((o) => ranks.get(o.word) !== rankOf(o)).length
+  const different = shared.filter((o) => ranks.get(o.word) !== o.feedback.rank).length
   if (different >= 2 && different > shared.length - different)
     return { state: pasted, added: pasted.observations.length + pasted.rejected.length, replaced: true }
 

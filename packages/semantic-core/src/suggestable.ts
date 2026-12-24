@@ -1,12 +1,6 @@
 export const SUGGESTABLE_ASSET_VERSION = 1
 
-/**
- * A per-pool-word "may we proactively suggest this?" bitmap (see
- * `bin/build-candidates.py`). `dictHash` must be checked against the loaded
- * `VectorSet.hash` by the caller — mirroring `ProbeLadder.dictHash` and
- * `assertProbeLadderMatches` — before `bits` is trusted to line up with that
- * vector set's word indices; this module does not do that check itself.
- */
+/** One bit per word: may we suggest it? Made by bin/build-candidates.py. The caller must compare `dictHash` with `VectorSet.hash`. */
 export interface SuggestableMask {
   dictHash: string
   count: number
@@ -14,13 +8,7 @@ export interface SuggestableMask {
 }
 
 /**
- * Decodes a `semsg` asset (see `bin/build-candidates.py`): a UTF-8 header line
- * `semsg <version> <count> <dictHash>\n` followed by `ceil(count/8)` bytes of
- * bits packed LSB-first — bit `i` is `bits[i>>3] & (1 << (i&7))`.
- *
- * `bits` is a zero-copy `Uint8Array` view over `bytes`'s own buffer (same
- * rationale as `parseVectors`'s `data` field) — keep `bytes`'s backing buffer
- * alive for as long as the returned `SuggestableMask` is used.
+ * Format: the line `semsg <version> <count> <dictHash>`, then the bits, the lowest first. `bits` is a view into `bytes`.
  */
 export function parseSuggestable(bytes: Uint8Array): SuggestableMask {
   const decoder = new TextDecoder()

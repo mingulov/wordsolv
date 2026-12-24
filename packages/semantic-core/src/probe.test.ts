@@ -11,7 +11,7 @@ describe('parseProbeLadder', () => {
     expect(ladder.dictHash).toBe('abcd1234')
   })
 
-  it('rejects a bare array (pre-Finding-5 shape)', () => {
+  it('rejects a bare array', () => {
     expect(() => parseProbeLadder('["кот","лед"]')).toThrow(/object/)
   })
 
@@ -50,7 +50,7 @@ describe('assertProbeLadderMatches', () => {
     expect(() => assertProbeLadderMatches(ladder, 'deadbeef')).not.toThrow()
   })
 
-  it('throws loudly on a hash mismatch (Finding 5)', () => {
+  it('throws loudly on a hash mismatch', () => {
     const ladder = parseProbeLadder(asset(['кот'], 'deadbeef'))
     expect(() => assertProbeLadderMatches(ladder, 'other-hash')).toThrow(/does not match/)
   })

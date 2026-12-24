@@ -278,7 +278,7 @@ export function GameScreen({ session, onExit, onOpen, onAgain }: Props): JSX.Ele
       {dialog === 'openings' && <OpeningsSheet game={state} onClose={() => setDialog(null)} />}
       {dialog === 'export' && <ExportSheet game={state} onClose={() => setDialog(null)} />}
       {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
-      {dialog === 'about' && <AboutDialog onClose={() => setDialog(null)} />}
+      {dialog === 'about' && <AboutDialog game={state} onClose={() => setDialog(null)} />}
       {typeof dialog === 'object' && dialog !== null && (
         <BoardSheet
           {...boardProps(dialog.board)}

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { parsePaste, serializeState } from './gamefile'
-import type { SemanticState } from './types'
 
 describe('parsePaste', () => {
   it('parses word-then-rank in several separators', () => {
@@ -98,8 +97,6 @@ describe('parsePaste', () => {
     expect(again.providerId).toBe('my-provider')
   })
 
-  // Finding 3: JSON detection must cover arrays too, and malformed JSON must not leak
-  // a bare SyntaxError with no "line N:"-style context.
   it('routes a top-level JSON array through JSON parsing, not the line grammar', () => {
     expect(() => parsePaste('["a","b"]', 'contextno-ru')).toThrow(/object/)
   })
@@ -108,7 +105,6 @@ describe('parsePaste', () => {
     expect(() => parsePaste('{not valid json', 'contextno-ru')).toThrow(/invalid JSON/i)
   })
 
-  // Finding 5a: CRLF line endings (as pasted from a browser) must not corrupt the last token.
   it('parses lines with Windows CRLF line endings', () => {
     const { state } = parsePaste('вода 299\r\nснег 206\r\n', 'contextno-ru')
     expect(state.observations).toEqual([
@@ -246,33 +242,5 @@ describe('serializeState', () => {
     const again = parsePaste(serializeState(state), 'contextno-ru').state
     expect(again.observations).toEqual(state.observations)
     expect(again.rejected).toEqual(state.rejected)
-  })
-
-  // Finding 1: similarity feedback (Semantle-family) must survive serialize -> parse
-  // with both its kind and its (possibly fractional) value intact.
-  it('round-trips similarity feedback, including a fractional score, losslessly', () => {
-    const state: SemanticState = {
-      schemaVersion: 1,
-      providerId: 'semantle-en',
-      observations: [
-        { word: 'water', feedback: { kind: 'similarity', score: 0.732 } },
-        { word: 'ice', feedback: { kind: 'rank', rank: 5 } },
-      ],
-      rejected: ['distant'],
-    }
-    const serialized = serializeState(state)
-    const { state: again } = parsePaste(serialized, 'semantle-en')
-    expect(again.observations).toEqual(state.observations)
-    expect(again.rejected).toEqual(state.rejected)
-  })
-
-  it('emits JSON when any observation carries similarity feedback', () => {
-    const state: SemanticState = {
-      schemaVersion: 1,
-      providerId: 'semantle-en',
-      observations: [{ word: 'water', feedback: { kind: 'similarity', score: 0.732 } }],
-      rejected: [],
-    }
-    expect(serializeState(state).trim().startsWith('{')).toBe(true)
   })
 })

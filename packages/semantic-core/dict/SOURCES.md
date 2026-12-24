@@ -1,24 +1,22 @@
-# Sources — semantic-core
+# Contexto data
 
 ## araneum_upos_skipgram_300_2_2018 (RusVectōrēs)
 
-- URL: `https://rusvectores.org/static/models/rusvectores4/araneum/araneum_upos_skipgram_300_2_2018.vec.gz`
-- Licence: **CC-BY 4.0**. Attribution required: RusVectōrēs (Kutuzov & Kuzmenko).
-  Corpus: Araneum Russicum Maximum, a ~10-billion-word web corpus of Russian
-  compiled by Vladimir Benko.
-- What we derive: 300-dimensional vectors for Russian noun lemmas. The model is
-  lemmatised and UPOS-tagged (`слово_NOUN`), which is why no morphological
-  analyser is needed. File order is descending corpus frequency, which supplies
-  the frequency prior.
-- Build-time only. The 192 MB download is never shipped; only the quantised
-  extract `dict/assets/ru.vec.bin` reaches the app.
+- Authors: Andrey Kutuzov and Elizaveta Kuzmenko, <https://rusvectores.org>. Corpus: Araneum Russicum Maximum by
+  Vladimír Benko.
+- Licence: Creative Commons Attribution 4.0 (CC BY 4.0), <https://creativecommons.org/licenses/by/4.0/>
+- Changes: only the nouns were kept (86,858 words), and the numbers were rounded to one byte (`ru.vec.bin`). The order of
+  the words is their frequency in the corpus.
+- Downloaded from <https://rusvectores.org/static/models/rusvectores4/araneum/araneum_upos_skipgram_300_2_2018.vec.gz>
+  (192 MB, only needed to build the file)
 
-## russian_nouns.txt (Harrix/Russian-Nouns)
+## Russian-Nouns
 
-Reused from `packages/solver-core/dict/raw/`, MIT, © 2018-present Sergienko Anton.
-Used here as a common-noun whitelist when selecting probe candidates, which
-filters out given names and toponyms that araneum tags `NOUN`.
+- Author: Anton Sergienko (Harrix), <https://github.com/Harrix/Russian-Nouns>. Licence: MIT
+- Used to choose the words that may be suggested.
 
-## Attribution
+## Our own files
 
-araneum is CC-BY 4.0 and requires attribution; Harrix/Russian-Nouns is MIT.
+- `refused.txt`: words that the game refused.
+- `recorded/`: numbers that контекстно.рф gave, for tests and measurements. `neighbours.json` has the 300 nearest words of 40
+  puzzles, `games/` five whole games in the format of `bin/solve-semantic.ts`, `ten-games.txt` the notes of ten more.

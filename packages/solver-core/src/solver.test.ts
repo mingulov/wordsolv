@@ -53,7 +53,7 @@ describe('suggest orchestration', () => {
 })
 
 describe('openers', () => {
-  it('required configs are present after Task 13', () => {
+  it('the usual games have a fixed first word', () => {
     for (const key of ['ru-5x4', 'ru-5x1', 'en-5x4', 'en-5x1']) {
       const seq = (openers as Record<string, string[]>)[key]
       expect(seq, `${key} missing`).toBeDefined()

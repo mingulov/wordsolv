@@ -30,9 +30,7 @@ except ImportError:
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ASSETS = os.path.join(HERE, "dict", "assets")
 HARRIX = os.path.join(HERE, "..", "solver-core", "dict", "raw", "russian_nouns.txt")
-GOLD = os.path.join(HERE, "..", "..", "docs", "superpowers", "specs", "assets",
-                    "contextno-gold-40x300.json")
-
+GOLD = os.path.join(HERE, "dict", "recorded", "neighbours.json")
 REFUSED = os.path.join(HERE, "dict", "refused.txt")
 # names, places, organisations, brands, abbreviations
 PROPER = {"Name", "Surn", "Patr", "Geox", "Orgn", "Trad", "Abbr"}

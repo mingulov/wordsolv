@@ -43,23 +43,9 @@ function suggestableBytes(hash: string): Uint8Array {
 const SUGGESTABLE_OK = suggestableBytes(VEC_HASH)
 const SUGGESTABLE_BAD_HASH = suggestableBytes('deadbeef')
 
-const PROFILE_OK = {
-  id: 'contextno-ru',
-  language: 'ru',
-  feedback: 'rank',
-  lexicon: { pos: 'noun', lemmaOnly: true, foldYo: true },
-  rankUniverse: 21000,
-  informativeRankLimit: 300,
-  priorLambda: 0.25,
-  exploreThreshold: 500,
-}
-const PROFILES_OK = JSON.stringify([PROFILE_OK])
-const PROFILES_NO_MATCH = JSON.stringify([{ ...PROFILE_OK, id: 'some-other-provider' }])
-
 const URLS = {
   vectors: '/semantic/ru.vec.bin',
   probes: '/semantic/ru.probes.json',
-  profiles: '/semantic/profiles.json',
   suggestable: '/semantic/ru.suggestable.bin',
 }
 
@@ -79,7 +65,7 @@ function reqFor(id: number): SemanticRequest {
 
 /** The files by address, as the server has them. */
 const served = (patch: Partial<Record<keyof typeof URLS, string | Uint8Array>> = {}): Record<string, string | Uint8Array> => {
-  const files = { vectors: VEC_BYTES, probes: PROBES_OK, profiles: PROFILES_OK, suggestable: SUGGESTABLE_OK, ...patch }
+  const files = { vectors: VEC_BYTES, probes: PROBES_OK, suggestable: SUGGESTABLE_OK, ...patch }
   return Object.fromEntries(Object.entries(files).map(([name, body]) => [URLS[name as keyof typeof URLS], body]))
 }
 const serve = (files: Record<string, string | Uint8Array>): ReturnType<typeof vi.fn> => {
@@ -133,7 +119,7 @@ describe('loading', () => {
     start(1)
     expect(await send(2)).toMatchObject({ result: { suggestions: expect.arrayContaining([expect.anything()]) } })
     await send(3)
-    expect(fetched).toHaveBeenCalledTimes(4)
+    expect(fetched).toHaveBeenCalledTimes(3)
     expect(posted).toContainEqual({ id: 2, loaded: 0 }) // at once: a slow connection must not look like thinking
     expect(posted).toContainEqual({ id: 2, loaded: VEC_BYTES.length })
     expect(final(1)).toBeUndefined() // outdated before it could be answered
@@ -143,10 +129,10 @@ describe('loading', () => {
     store.files.set('http://localhost:3000/semantic/ru.vec.bin?old', new Response('old'))
     const fetched = serve(served())
     await send(1)
-    await vi.waitFor(() => expect(store.files.size).toBe(4))
+    await vi.waitFor(() => expect(store.files.size).toBe(3))
     await restart()
     expect(await send(2)).toHaveProperty('result')
-    expect(fetched).toHaveBeenCalledTimes(4)
+    expect(fetched).toHaveBeenCalledTimes(3)
   })
 
   it('replaces a damaged stored file', async () => {
@@ -184,7 +170,6 @@ describe('loading', () => {
   it.each([
     ['the probe words', { probes: PROBES_BAD_HASH }],
     ['the list of suitable words', { suggestable: SUGGESTABLE_BAD_HASH }],
-    ['the profile', { profiles: PROFILES_NO_MATCH }],
   ])('refuses %s of another word list or game', async (_, patch) => {
     serve(served(patch))
     expect(await send(1)).toEqual({ id: 1, error: 'engine' })

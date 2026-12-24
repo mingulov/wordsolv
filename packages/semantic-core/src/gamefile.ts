@@ -95,16 +95,7 @@ export function parsePaste(text: string, providerId: string): ParsedPaste {
 }
 
 export function serializeState(state: SemanticState): string {
-  // The line-oriented text grammar can only express integer ranks. If any observation
-  // carries similarity feedback (fractional scores), fall back to JSON — which
-  // `parsePaste` round-trips through `parseSemanticState` — rather than lossily
-  // coercing it into the "word rank" text form.
-  const allRanks = state.observations.every((o) => o.feedback.kind === 'rank')
-  if (!allRanks) return JSON.stringify(state)
-
-  const lines = state.observations.map((o) =>
-    o.feedback.kind === 'rank' ? `${o.word} ${o.feedback.rank}` : `${o.word} ${o.feedback.score}`,
-  )
+  const lines = state.observations.map((o) => `${o.word} ${o.feedback.rank}`)
   for (const word of state.rejected) lines.push(`${word} не найдено`)
   return lines.join('\n') + '\n'
 }

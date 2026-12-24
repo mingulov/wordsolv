@@ -1,68 +1,22 @@
 # @wordsolv/semantic-core
 
-Solver *assistant* for Contexto-family semantic-proximity word games (reference
-provider: контекстно.рф; see the design spec for the abstraction check against
-contexto.me). The player guesses on the game's own site and types or pastes
-their guesses plus the rank the game returned into this tool; the tool never
-contacts any game's API. Pure TypeScript, zero runtime dependencies, ESM,
-ESM-strict — safe to run in Node, a browser tab, or a Web Worker. `src/` has
-no DOM and no Node-only APIs (it must run in a Worker); `bin/` is Node-only
-tooling and may use `node:*` freely.
+Advice for games like Contexto: you type a word, and the game answers with its place in a list, sorted by how near the word
+is to the secret one. This package gets your words with their numbers and suggests the next ones. It never talks to the game.
+Now for контекстно.рф (Russian).
 
-Design spec: `docs/superpowers/specs/2026-07-23-semantic-word-solver-design.md`.
-Measured accuracy and its caveats: `BENCHMARKS.md` — read both before trusting
-any number below.
+Pure TypeScript without dependencies. `src/` uses no DOM and nothing of Node, because it runs in a Web Worker.
 
-## What it actually does (read this before the API)
+## How it works
 
-This is an **accelerator, not an oracle**: the game's own embedding is never
-available to us, so every suggestion comes from a public surrogate model
-(araneum, ρ≈0.65 against the real thing) plus a frequency prior. Held-out
-measurement (`BENCHMARKS.md`), once the player has **~8 guesses whose rank is
-≤300** in the game's own scale: median position of the true answer **1**, top-10
-**89%**, top-50 **97%**. That is the headline case and it is genuinely strong.
+The game's language model is secret, so we use a public one (`dict/SOURCES.md`). A candidate for the answer is good if the
+numbers of your words would be about the same with it (`fit.ts`): near words count much more than far ones, and frequent words
+get a small bonus.
 
-Two things pull the other way, stated plainly because both are real:
+While none of your words is near, the first ten suggestions are led by fixed **probe words**, which were chosen to come near
+as many answers as possible. After that, or as soon as one number is 500 or less, the best-fitting words lead (`suggest.ts`).
 
-- **It is weak before that point.** With no guesses in the top-300 the fit is
-  close to useless (spec §10 risk 3); the frequency prior can dominate the fit
-  term enough that suggestions read as generic high-frequency nouns rather than
-  topically relevant ones until evidence accumulates. Do not expect the top-10
-  to look "on-topic" from the first few guesses.
-- **The cold-start probe ladder (§6.3) is worse than a random common-noun
-  draw at very small k.** Measured in `BENCHMARKS.md`: at k=5 the ladder reaches
-  0% of gold secrets' top-300 vs. 8-10% for a random draw of common nouns; it
-  only pulls ahead of random by k≈30. Treat the ladder as "something to play
-  when you have nothing else," not a shortcut.
-
-## Build order (strict)
-
-Mirrors `solver-core`'s dictionary → openers → book pipeline. Each step
-depends on the previous one's output; skipping or reordering silently ships
-stale data.
-
-```bash
-cd packages/semantic-core/dict
-./download.sh              # araneum_upos_skipgram_300_2_2018.vec.gz (192 MB, only for this step); stops if the file has changed
-cd ../../..
-npm run semantic:vectors   # -> dict/assets/ru.vec.bin (~27.5 MB, 86,858 words x 300 dims, int8 quantised)
-npm run semantic:probes    # -> dict/assets/ru.probes.json (cold-start probe ladder, greedy max-coverage)
-```
-
-All files in `dict/assets` are committed, because CI does not download the 192 MB source. `profiles.json` (settings per
-game site) is written by hand. `ru.suggestable.bin` says which words may be suggested: the game refuses names,
-abbreviations and fragments. It is built by `bin/build-candidates.py` (see its first lines) from the word list, the
-recorded games and `dict/refused.txt`, and has to be rebuilt together with the vectors.
-
-- `priorLambdaSchedule` — optional, backward-compatible list of
-  `{ maxObservations, lambda }` breakpoints that override `priorLambda` at low
-  informative-observation counts; see `resolvePriorLambda` and
-  `BENCHMARKS.md`'s "λ schedule" section.
-
-`priorLambda` for `contextno-ru` ships as **0.1**, re-calibrated on a held-out
-split in a later task than the one that originally wrote the design spec
-(which discusses 0.25). Always read it from `profiles.json` at runtime —
-never hardcode either value.
+It is a help and no oracle: with four near words the answer is nearly always in the top ten, without a near word the advice
+is much weaker. All numbers are in [BENCHMARKS.md](BENCHMARKS.md).
 
 ## Advice in a terminal
 
@@ -87,99 +41,46 @@ is marked with `не найдено` (also accepts `unknown`, `not found`, `-`, 
 смартфон не найдено
 ```
 
-Blank lines and everything after a `#` are ignored. A file that starts with `{` or `[` is read as JSON, the form that
-`serializeState` writes when the feedback can't be written as whole numbers.
+Blank lines and everything after a `#` are ignored. A file that starts with `{` is read as JSON, the form in which
+the app stores a game.
 
 A **whole page copied on a phone** works too. There the word and its number are on two lines, between all the other text of
 the page. Labels (`Попыток:`) are skipped together with the value below them, spaces in numbers (`1 234`) are fine, and
 the same word with the same number twice is no problem. Whatever makes no sense is left out and listed in `ignored`
 ("12: Основные правила"); only broken JSON, or JSON of another provider, is an error.
 
-Words the provider rejects and words your own guesses used are both excluded
-from future suggestions. A word you enter that the provider *scored* but that
-our embedding doesn't cover is reported as **unvectorised**: shown so you know
-its rank, but excluded from the fit — this is expected and not an error (our
-dictionary is intentionally broader than any one provider's, so the reverse
-case, a word we know that the provider rejects, is equally ordinary; see spec
-§5.1).
+A word that the game knows but our model doesn't is listed as such and has no influence on the advice.
 
-## Public API
+## The code
 
-All exports are re-exported from `src/index.ts`; keep that barrel in sync when
-adding public API — do not reorder it.
+| File | |
+|---|---|
+| `suggest.ts` | `suggest()`, the entry point |
+| `fit.ts` | how well every word fits as the answer |
+| `ranks.ts` | the numbers that our model gives; `RankCache` keeps them, because a new word costs about 80 ms |
+| `profile.ts` | what is special about a game site |
+| `gamefile.ts` | reads and writes games as text |
+| `types.ts` | the saved game (`SemanticState`) and its check |
+| `vectors.ts`, `suggestable.ts`, `probe.ts` | read the data files |
 
-- **`suggest(input: SuggestInput) → SemanticResult`** — the main entry point.
-  `input` is `{ state, vectors, profile, ladder, cache, limit? }` (`limit`
-  defaults to 10). Returns `{ regime: 'explore' | 'exploit', bestRank,
-  suggestions, unvectorised }`. Switches to `'exploit'` once the best rank
-  seen is at or under `profile.exploreThreshold`. Before that, some suggestions are fixed probe words that show the way
-  for any answer: they lead for the first ten words, and afterwards the best-fitting words do (see the comment and the
-  measured numbers in `suggest.ts`). Words that the optional `suggestable` mask excludes are never suggested, but they
-  count when the player typed them.
-- **`parsePaste(text, providerId) → { state, ignored }`** / **`serializeState(state) → string`**
-  (`gamefile.ts`) — the tolerant importer/exporter behind the CLI's game-file
-  format, described above.
-- **`parseProfiles(json) → Map<string, ProviderProfile>`** (`profile.ts`) —
-  parses and validates `profiles.json`; throws on any missing/malformed field
-  rather than defaulting silently.
-- **`parseVectors(bytes: Uint8Array) → VectorSet`** / **`serializeVectors`** /
-  **`similarityTo`** (`vectors.ts`) — the quantised (int8 + per-dimension
-  `Float32Array` scale) embedding matrix, its codec, and cosine similarity.
-  **`parseVectors`'s `VectorSet.data` is a zero-copy `Int8Array` view over the
-  `Uint8Array` you pass in** — keep that buffer alive for as long as the
-  `VectorSet` is used; a shorter-lived buffer leaves `data` reading freed or
-  reused memory.
-- **`RankCache`** (`ranks.ts`) — memoises `predictedRanks` (one matvec + one
-  sort) per observed word index, so adding a guess costs one recomputation
-  instead of re-deriving every cached observation's rank vector.
-  **`RankCache.get(index)` returns the cache's own `Int32Array`, not a copy —
-  never mutate it**, or every future `get` of that index returns the
-  corrupted array.
-- **`scoreCandidates`/`rankCandidates`** (`fit.ts`) — the 1/rank-weighted
-  log-rank loss plus frequency prior (spec §6.1), and turning those scores
-  into a best-first candidate order. **`resolvePriorLambda(profile,
-  informativeCount) → number`** resolves the lambda to use for a given number
-  of informative (vectorised, rank-bearing) observations: `profile.priorLambda`
-  if there's no `priorLambdaSchedule` (backward compatible), otherwise the
-  first schedule breakpoint whose `maxObservations` covers the count, falling
-  through to `priorLambda` beyond the last one. `suggest` calls this
-  internally — see BENCHMARKS.md's lambda-schedule table for why a constant
-  lambda is miscalibrated at the low observation counts real sessions mostly
-  operate at.
-- **`parseProbeLadder(json) → ProbeLadder`** (`{ dictHash, probes }`) /
-  **`assertProbeLadderMatches(ladder, vectorsHash)`** / **`nextProbes(ladder.probes,
-  used, limit)`** (`probe.ts`) — the cold-start ladder in its committed
-  greedy-selection order (never re-sort it), carrying the `dictHash` of the
-  `ru.vec.bin` it was built against. Callers that also load a `VectorSet` must
-  call `assertProbeLadderMatches(ladder, vectors.hash)` before using
-  `ladder.probes` — it throws if the ladder was built against a different
-  vector asset (both are gitignored and independently regenerable, so a stale
-  ladder would otherwise load silently).
-- **`newSemanticState`/`normalizeWord`/`parseSemanticState`** (`types.ts`) —
-  state construction, word normalisation (trim, lowercase, `ё`→`е`), and the
-  schema/invariant validator (a word appears at most once across
-  `observations` ∪ `rejected`; ranks are integers ≥ 1).
-- **`mulberry32`** (`random.ts`) — the deterministic PRNG used throughout
-  (`bin/evaluate.ts`, benchmark tests); never `Math.random()` inside `src/`.
+`parseVectors` returns a view into the bytes that you pass, and `RankCache.get` its own array: never change either.
 
-## Determinism
+Like in solver-core, nothing in `src/` may use `Math.random()` or the clock.
 
-A hard invariant, same as `solver-core`: no `Math.random()`/`Date.now()`
-inside `src/`. `bin/build-probes.ts`'s greedy loop, `bin/evaluate.ts`'s
-sampled trials and the benchmark tests all seed `mulberry32` explicitly so
-runs reproduce bit-for-bit.
+## The data files
 
-## Testing
+They are committed, because the source has 192 MB. All of them belong to one list of words, and the app refuses to mix them
+(`dictHash`). To build them again, in this order:
 
 ```bash
-npx vitest run                                # fast suite, ~101 tests, no assets required
-npx vitest run --config vitest.benchmark.config.ts   # regression floor (NOT held-out — all 40 gold secrets, no split), needs dict/assets/ru.vec.bin
-npx tsc --noEmit
+packages/semantic-core/dict/download.sh                        # stops if the source has changed
+npm run semantic:vectors                                       # ru.vec.bin, the language model (27.5 MB)
+cd packages/semantic-core && python3 bin/build-candidates.py   # ru.suggestable.bin: which words may be suggested
+npm run semantic:probes                                        # ru.probes.json, the probe words
 ```
 
-The benchmark config is separate (mirroring `solver-core`'s two-vitest-config
-split) because it loads the full 27.5 MB vector asset and runs a real scoring
-sweep; it's `describe.runIf`-skipped when that asset hasn't been built, so a
-fresh checkout without the generated assets still reports a clean (skipped,
-not failed) run. See `BENCHMARKS.md` for what's measured, the exact commands
-run, and their wall-clock times.
+Don't rebuild the probe words without a reason: the game is known to accept all 39 of the committed list, and a new run chooses
+others. Then run `npx tsx bin/evaluate.ts` and compare with BENCHMARKS.md. Every new version of `ru.vec.bin` adds 23 MB to the git
+history for ever, and every user downloads it again.
+
+If the game refuses a word that we suggested, add it to `dict/refused.txt` and run `build-candidates.py`.

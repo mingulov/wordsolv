@@ -45,8 +45,7 @@ describe('vector asset round-trip', () => {
     // quantisation with this fixture's magnitude spread introduces error on
     // the order of 1e-3 to 3e-3; a tolerance of 5e-4 (toBeCloseTo(_, 3))
     // comfortably contains that while still catching the ~1.2e-3 to 5.2e-3
-    // skew that appears when renormalisation is skipped (verified by
-    // sabotage -- see task-2-report.md).
+    // skew that appears when renormalisation is skipped.
     expect(sims[0]).toBeCloseTo(1, 3)
     expect(sims[1]).toBeCloseTo(0.98496, 3)
     expect(sims[3]).toBeCloseTo(-0.8256, 3)

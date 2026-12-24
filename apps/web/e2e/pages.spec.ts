@@ -60,7 +60,7 @@ test('after one single visit, every kind of game and Contexto work offline', asy
   await page.getByTestId('setup-open-semantic').click()
   await expect(page.getByTestId('semantic-suggestion').first()).toBeVisible({ timeout: 45_000 })
   await expect.poll(() => page.evaluate(async () => (await navigator.serviceWorker.getRegistration())?.active?.state), { timeout: 30_000 }).toBe('activated')
-  await expect.poll(() => page.evaluate(async () => (await (await caches.open('semantic-vectors')).keys()).length)).toBe(4)
+  await expect.poll(() => page.evaluate(async () => (await (await caches.open('semantic-vectors')).keys()).length)).toBe(3)
   await context.setOffline(true)
   await page.reload()
   await expect(page.getByTestId('semantic-suggestion').first()).toBeVisible({ timeout: 45_000 })

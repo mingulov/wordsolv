@@ -33,12 +33,12 @@ describe('parseSemanticState', () => {
 
   it('rejects a non-integer rank', () => {
     const bad = { ...good, observations: [{ word: 'вода', feedback: { kind: 'rank', rank: 1.5 } }] }
-    expect(() => parseSemanticState(bad)).toThrow(/integer/)
+    expect(() => parseSemanticState(bad)).toThrow(/whole number from 1/)
   })
 
   it('rejects a rank below 1', () => {
     const bad = { ...good, observations: [{ word: 'вода', feedback: { kind: 'rank', rank: 0 } }] }
-    expect(() => parseSemanticState(bad)).toThrow(/at least 1/)
+    expect(() => parseSemanticState(bad)).toThrow(/whole number from 1/)
   })
 
   it('rejects a word appearing twice across observations and rejected', () => {
@@ -68,17 +68,12 @@ describe('parseSemanticState', () => {
 
   it('rejects a missing feedback.kind', () => {
     const bad = { ...good, observations: [{ word: 'вода', feedback: {} }] }
-    expect(() => parseSemanticState(bad)).toThrow(/feedback\.kind must be "rank" or "similarity"/)
+    expect(() => parseSemanticState(bad)).toThrow(/feedback\.kind must be "rank"/)
   })
 
   it('rejects an invalid feedback.kind', () => {
     const bad = { ...good, observations: [{ word: 'вода', feedback: { kind: 'bogus' } }] }
-    expect(() => parseSemanticState(bad)).toThrow(/feedback\.kind must be "rank" or "similarity"/)
-  })
-
-  it('rejects a non-finite similarity score', () => {
-    const bad = { ...good, observations: [{ word: 'вода', feedback: { kind: 'similarity', score: Infinity } }] }
-    expect(() => parseSemanticState(bad)).toThrow(/score must be a finite number/)
+    expect(() => parseSemanticState(bad)).toThrow(/feedback\.kind must be "rank"/)
   })
 
   it('rejects a word that is empty after normalisation', () => {

@@ -1,4 +1,4 @@
-// Copies dictionary assets + SOURCES.md from solver-core into public/dict/.
+// Copies the dictionaries from solver-core into public/dict/.
 import { copyFileSync, mkdirSync, readdirSync, rmSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -13,5 +13,4 @@ for (const f of readdirSync(join(dict, 'assets'))) {
   copyFileSync(join(dict, 'assets', f), join(out, f))
   n++
 }
-copyFileSync(join(dict, 'SOURCES.md'), join(out, 'SOURCES.md'))
-console.log(`copied ${n} dictionary assets + SOURCES.md to public/dict/`)
+console.log(`copied ${n} dictionary assets to public/dict/`)
