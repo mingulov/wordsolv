@@ -1,11 +1,11 @@
 import { scoreGuess, stringToPattern } from '@wordsolv/solver-core'
 import { expect, it } from 'vitest'
-import { gameReducer, isRowDerived, MAX_GUESSES, solveRowOf, type GameUIState } from './gameReducer'
+import { gameReducer, isRowDerived, MAX_GUESSES, rowToColour, solveRowOf, type GameUIState } from './gameReducer'
 import { newSession } from './sessionStore'
 
 /** Enter a word and confirm its colours. */
 function play(s: GameUIState, word: string): GameUIState {
-  return gameReducer(gameReducer(s, { type: 'commitGuess', word }), { type: 'finishColouring' })
+  return gameReducer(gameReducer(s, { type: 'commitGuess', words: [word] }), { type: 'finishColouring' })
 }
 
 function tap(s: GameUIState, board: number, row: number, pos: number, times = 1): GameUIState {
@@ -90,17 +90,17 @@ it('setRowAllGray and undoLastGuess', () => {
 })
 
 it('a new word waits for its colours, and no other word can be entered before that', () => {
-  let s = gameReducer(fresh(), { type: 'commitGuess', word: 'bat' })
-  expect(s.session.colouring).toBe(true)
-  expect(gameReducer(s, { type: 'commitGuess', word: 'cat' }).session.state.guesses).toEqual(['bat'])
+  let s = gameReducer(fresh(), { type: 'commitGuess', words: ['bat'] })
+  expect(s.session.uncoloured).toBe(1)
+  expect(gameReducer(s, { type: 'commitGuess', words: ['cat'] }).session.state.guesses).toEqual(['bat'])
   s = gameReducer(s, { type: 'finishColouring' })
-  expect(s.session.colouring).toBeUndefined()
+  expect(s.session.uncoloured).toBeUndefined()
 })
 
 it('solving the last board needs no confirmation', () => {
-  let s = gameReducer(fresh(1), { type: 'commitGuess', word: 'bat' })
+  let s = gameReducer(fresh(1), { type: 'commitGuess', words: ['bat'] })
   for (let pos = 0; pos < 3; pos++) s = tap(s, 0, 0, pos, 2)
-  expect(s.session.colouring).toBeUndefined()
+  expect(s.session.uncoloured).toBeUndefined()
 })
 
 it('passing through an all-green row keeps the colours of later rows', () => {
@@ -141,4 +141,16 @@ it('one more guess can be added, up to the limit', () => {
   expect(s.session.state.maxGuesses).toBe(9)
   s.session.state.maxGuesses = MAX_GUESSES
   expect(gameReducer(s, { type: 'addGuess' }).session.state.maxGuesses).toBe(MAX_GUESSES)
+})
+
+it('several words can be entered at once and are coloured one after another', () => {
+  const s = gameReducer(fresh(), { type: 'commitGuess', words: ['bat', 'cat', 'hat'] })
+  expect(rowToColour(s.session)).toBe(0)
+  const next = gameReducer(tap(s, 0, 0, 1), { type: 'finishColouring' })
+  expect(rowToColour(next.session)).toBe(1)
+  expect(rowToColour(gameReducer(next, { type: 'undoLastGuess' }).session)).toBe(1)
+  const cancelled = gameReducer(next, { type: 'cancelColouring' })
+  expect(cancelled.session.state.guesses).toEqual(['bat'])
+  expect(rowToColour(cancelled.session)).toBeNull()
+  expect(gameReducer(fresh(), { type: 'commitGuess', words: Array(9).fill('bat') }).session.state.guesses).toEqual([])
 })

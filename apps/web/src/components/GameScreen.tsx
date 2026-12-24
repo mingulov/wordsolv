@@ -3,7 +3,7 @@ import { useEffect, useReducer, useRef, useState } from 'react'
 import { solvedWordOf } from '@wordsolv/solver-core'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
-import { gameReducer, MAX_GUESSES, type GameUIState } from '../state/gameReducer'
+import { gameReducer, MAX_GUESSES, rowToColour, type GameUIState } from '../state/gameReducer'
 import { loadSession, saveSession } from '../state/sessionStore'
 import { dictUrlFor, m0UrlFor, m1UrlFor, type Session } from '../state/types'
 import { useAutosave } from '../state/useAutosave'
@@ -31,13 +31,14 @@ export function GameScreen({ session, onExit, onImported }: { session: Session; 
   /** The stored copy that this window knows. */
   const base = useRef(session.updatedAt)
 
-  const { state, colouring } = ui.session
+  const { state } = ui.session
+  const colouring = rowToColour(ui.session)
   // An answer can belong to an older position, for example right after Undo: never use its board data then.
   const current = replyState === state ? reply : null
   const mode = settings.modeOverride === 'auto' ? ui.session.mode : settings.modeOverride
 
   useEffect(() => {
-    if (colouring) return // the new row has no colours yet
+    if (colouring !== null) return // the new row has no colours yet
     const h = setTimeout(
       () => requestSuggest(state, mode, dictUrlFor(state), m0UrlFor(state), m1UrlFor(state)),
       state.guesses.length === 0 ? 0 : SUGGEST_DEBOUNCE_MS,
@@ -64,7 +65,7 @@ export function GameScreen({ session, onExit, onImported }: { session: Session; 
 
   const solvedCount = state.boards.filter((_, b) => solvedWordOf(state, b) !== null).length
   const left = state.maxGuesses - state.guesses.length
-  const over = left <= 0 && !colouring && solvedCount < state.boardCount
+  const over = left <= 0 && colouring === null && solvedCount < state.boardCount
   const won = solvedCount === state.boardCount && state.boardCount > 0 && state.guesses.length > 0
 
   const progressText =
@@ -122,15 +123,15 @@ export function GameScreen({ session, onExit, onImported }: { session: Session; 
           )}
         </p>
       )}
-      {!won && !over && !colouring && left === 1 && <p className="banner warn" data-testid="game-banner">⚠ {t('game.lastGuess')}</p>}
+      {!won && !over && colouring === null && left === 1 && <p className="banner warn" data-testid="game-banner">⚠ {t('game.lastGuess')}</p>}
 
-      {colouring && (
+      {colouring !== null && (
         <p className="banner row" data-testid="colour-prompt">
-          <span>{t('game.colourPrompt').replace('{word}', state.guesses.at(-1)!)}</span>
+          <span>{t('game.colourPrompt').replace('{word}', state.guesses[colouring])}</span>
           <button data-testid="colouring-done" onClick={() => dispatch({ type: 'finishColouring' })}>{t('game.done')}</button>
         </p>
       )}
-      {!won && !over && !colouring && (
+      {!won && !over && colouring === null && (
         <>
           <SuggestionsPanel
             reply={reply}
@@ -146,7 +147,7 @@ export function GameScreen({ session, onExit, onImported }: { session: Session; 
             prefill={prefill}
             onCommit={(word) => {
               setPrefill('')
-              dispatch({ type: 'commitGuess', word })
+              dispatch({ type: 'commitGuess', words: [word] })
             }}
           />
         </>

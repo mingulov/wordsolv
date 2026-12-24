@@ -8,8 +8,8 @@ export interface Session {
   mode: SolveMode
   updatedAt: number
   // The fields below are optional so that older versions of the app can still read a saved game.
-  /** The newest word has no confirmed colours yet: its row must not be used for advice. */
-  colouring?: true
+  /** How many of the newest words have no confirmed colours yet: their rows must not be used for advice. */
+  uncoloured?: number
   /** board → rows to check, because the board turned out not to be solved when they were played */
   recheck?: Record<number, number[]>
   /** board → row → colours hidden by an earlier all-green row; they return if that row changes */

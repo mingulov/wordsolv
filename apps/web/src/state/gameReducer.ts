@@ -10,8 +10,11 @@ export interface GameUIState {
 }
 
 export type GameAction =
-  | { type: 'commitGuess'; word: string }
+  | { type: 'commitGuess'; words: string[] }
+  /** The colours of the oldest uncoloured row are right. */
   | { type: 'finishColouring' }
+  /** Take the words without colours back. */
+  | { type: 'cancelColouring' }
   | { type: 'cycleTile'; board: number; row: number; pos: number }
   | { type: 'setRowAllGray'; board: number; row: number }
   | { type: 'copyRowFrom'; board: number; row: number; srcBoard: number }
@@ -34,6 +37,11 @@ export function isRowDerived(state: GameState, board: number, row: number): bool
 /** Rows the user should check; a solved board needs no check. */
 export function recheckRowsOf(session: Session, board: number): number[] {
   return solveRowOf(session.state, board) === -1 ? (session.recheck?.[board] ?? []) : []
+}
+
+/** The row that waits for its colours, or null. */
+export function rowToColour(session: Session): number | null {
+  return session.uncoloured ? session.state.guesses.length - session.uncoloured : null
 }
 
 function copyOf(session: Session): Session {
@@ -71,6 +79,20 @@ function setRow(session: Session, board: number, row: number, pattern: number): 
   session.recheck![board] = [...new Set(check)].filter((r) => r !== row)
 }
 
+function dropLastRow(session: Session): void {
+  const { state } = session
+  state.guesses.pop()
+  const row = state.guesses.length
+  for (let b = 0; b < state.boardCount; b++) {
+    state.boards[b].feedback.pop()
+    if (session.recheck?.[b]) session.recheck[b] = session.recheck[b].filter((r) => r !== row)
+    if (session.covered?.[b]) {
+      const { [row]: _, ...rest } = session.covered[b]
+      session.covered[b] = rest
+    }
+  }
+}
+
 /** Drop empty extra fields, so that they are not saved. */
 function tidy(session: Session): Session {
   for (const [b, rows] of Object.entries(session.recheck!)) if (rows.length === 0) delete session.recheck![Number(b)]
@@ -78,7 +100,7 @@ function tidy(session: Session): Session {
   if (Object.keys(session.recheck!).length === 0) delete session.recheck
   if (Object.keys(session.covered!).length === 0) delete session.covered
   const { state } = session
-  if (state.boards.every((_, b) => solveRowOf(state, b) !== -1)) delete session.colouring // nothing left to confirm
+  if (state.boards.every((_, b) => solveRowOf(state, b) !== -1)) delete session.uncoloured // nothing left to confirm
   return session
 }
 
@@ -87,7 +109,6 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
 
   const session = copyOf(prev.session)
   const { state } = session
-  const last = state.guesses.length - 1
   const done = (undone: Session[] = []): GameUIState => ({ session: tidy({ ...session, updatedAt: Date.now() }), undone })
   const recolour = (board: number, row: number, pattern: number): GameUIState => {
     if (isRowDerived(state, board, row)) return prev
@@ -97,16 +118,24 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
 
   switch (action.type) {
     case 'commitGuess':
-      if (session.colouring || state.guesses.length >= state.maxGuesses) return prev
-      state.guesses.push(action.word)
-      for (let b = 0; b < state.boardCount; b++) {
-        const solved = solvedWordOf(state, b)
-        state.boards[b].feedback.push(solved ? scoreGuess(action.word, solved) : 0)
+      if (session.uncoloured || state.guesses.length + action.words.length > state.maxGuesses) return prev
+      for (const word of action.words) {
+        state.guesses.push(word)
+        for (let b = 0; b < state.boardCount; b++) {
+          const solved = solvedWordOf(state, b)
+          state.boards[b].feedback.push(solved ? scoreGuess(word, solved) : 0)
+        }
       }
-      session.colouring = true
+      session.uncoloured = action.words.length
       return done()
     case 'finishColouring':
-      delete session.colouring
+      if (!session.uncoloured) return prev
+      if (--session.uncoloured === 0) delete session.uncoloured
+      return done()
+    case 'cancelColouring':
+      if (!session.uncoloured) return prev
+      for (let n = session.uncoloured; n > 0; n--) dropLastRow(session)
+      delete session.uncoloured
       return done()
     case 'cycleTile': {
       const pattern = state.boards[action.board].feedback[action.row]
@@ -123,17 +152,9 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
       state.maxGuesses++
       return done()
     case 'undoLastGuess':
-      if (last < 0) return prev
-      state.guesses.pop()
-      for (let b = 0; b < state.boardCount; b++) {
-        state.boards[b].feedback.pop()
-        if (session.recheck?.[b]) session.recheck[b] = session.recheck[b].filter((r) => r !== last)
-        if (session.covered?.[b]) {
-          const { [last]: _, ...rest } = session.covered[b]
-          session.covered[b] = rest
-        }
-      }
-      delete session.colouring
+      if (state.guesses.length === 0) return prev
+      dropLastRow(session)
+      if (session.uncoloured && --session.uncoloured === 0) delete session.uncoloured
       return done([...prev.undone, prev.session])
     case 'redo': {
       const back = prev.undone.at(-1)

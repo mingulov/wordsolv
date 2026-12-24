@@ -84,7 +84,7 @@ React 18 + Vite 6 + vite-plugin-pwa. Three screens, chosen by the address (`App.
 Solving runs in a Web Worker (`src/worker/`). The protocol is request/reply keyed by a monotonically increasing `id`: the worker drops queued requests older than `latest`, and `useSolver` ignores replies whose id isn't current. The worker caches dictionaries, opening books, pattern tables and per-row ratings per language+length across requests, so it is stateful and long-lived; `useSolver` respawns it once on crash and replays the last request.
 
 `gameReducer.ts` owns the board-editing rules:
-- A new word sets `colouring`. Until the user confirms its colours, no advice is requested and no other word can be entered.
+- A new word counts as `uncoloured`. Until the user confirms its colours, no advice is requested and no other word can be entered.
 - Once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. The user's own colours for those rows stay in `covered` and return if the solve row changes; rows played after the solve never had any, so they are flagged in `recheck`.
 
 Saved data (`state/storage.ts`, `sessionStore.ts`, `semanticSession.ts`) outlives every version of the app, so keep it readable by older and newer ones: new `Session` fields are optional, unknown or newer entries stay untouched, and the storage keys, `storageVersion 1`, `schemaVersion 1` and the cache names never change. `useAutosave` saves every change at once and takes over what another window saved instead of overwriting it.

@@ -95,7 +95,7 @@ it('keeps the marks for rows to check and for a word without colours', () => {
   const s = newSession('en', 3, 1, undefined, 'auto')
   s.state.guesses = ['bat']
   s.state.boards[0].feedback = [0]
-  Object.assign(s, { colouring: true, recheck: { 0: [0] }, covered: { 0: { 0: 5 } } })
+  Object.assign(s, { uncoloured: 1, recheck: { 0: [0] }, covered: { 0: { 0: 5 } } })
   saveSession(s)
-  expect(loadSession(s.id)).toMatchObject({ colouring: true, recheck: { 0: [0] }, covered: { 0: { 0: 5 } } })
+  expect(loadSession(s.id)).toMatchObject({ uncoloured: 1, recheck: { 0: [0] }, covered: { 0: { 0: 5 } } })
 })

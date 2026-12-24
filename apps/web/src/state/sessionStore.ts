@@ -49,12 +49,12 @@ function parseEntry(entry: unknown): Session | 'newer' | 'damaged' {
   try {
     if (!isObject(entry) || typeof entry.id !== 'string' || typeof entry.state !== 'string') return 'damaged'
     if (JSON.parse(entry.state).schemaVersion > 1) return 'newer'
-    const { recheck, covered, colouring, ...rest } = entry as unknown as StoredSession
+    const { recheck, covered, uncoloured, ...rest } = entry as unknown as StoredSession
     const state = parseGameState(rest.state)
     const played = state.guesses.length
     state.maxGuesses = Math.max(played, 1, Math.min(MAX_GUESSES, Math.round(state.maxGuesses)))
     const session: Session = { ...rest, name: String(rest.name), updatedAt: Number(rest.updatedAt) || 0, state }
-    if (colouring === true && played > 0) session.colouring = true
+    if (Number.isInteger(uncoloured) && uncoloured! > 0 && uncoloured! <= played) session.uncoloured = uncoloured
     if (isObject(recheck) && Object.values(recheck).every(Array.isArray)) session.recheck = recheck
     if (isObject(covered) && Object.values(covered).every(isObject)) session.covered = covered
     return session
