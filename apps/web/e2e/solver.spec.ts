@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 
 test('happy path: RU 5×4 suggests the opener and updates after feedback', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.getByTestId('setup-new-game').click()
   // fresh game: opener suggestion arrives (deterministic: терка)
   await expect(page.getByTestId('suggestion-0')).toContainText('терка', { timeout: 30_000 })
@@ -14,7 +14,7 @@ test('happy path: RU 5×4 suggests the opener and updates after feedback', async
 })
 
 test('session persists across reload', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.getByTestId('setup-new-game').click()
   await expect(page.getByTestId('suggestion-0')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('suggestion-0').click()
@@ -28,7 +28,7 @@ test('session persists across reload', async ({ page }) => {
 })
 
 test('game-file export/import round-trip', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.getByTestId('setup-new-game').click()
   await expect(page.getByTestId('suggestion-0')).toBeVisible({ timeout: 30_000 })
   await page.getByTestId('suggestion-0').click()
@@ -43,7 +43,7 @@ test('game-file export/import round-trip', async ({ page }) => {
 
 test('keyboard: uniform key widths, no wrapping at 390px', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto('/')
+  await page.goto('./')
   await page.getByTestId('setup-new-game').click()
   const rows = page.locator('.kb-row')
   await expect(rows).toHaveCount(3)
@@ -61,7 +61,7 @@ test('keyboard: uniform key widths, no wrapping at 390px', async ({ page }) => {
 })
 
 test('contradiction: repair hint points at the mis-entered tile', async ({ page }) => {
-  await page.goto('/')
+  await page.goto('./')
   await page.getByLabel('Boards').selectOption('1')
   await page.getByTestId('setup-new-game').click()
   await page.getByTestId('export-open').click()

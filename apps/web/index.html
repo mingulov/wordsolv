@@ -10,5 +10,19 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
+    <script>
+      // The "Reload" button that activates a new release is part of the app. If a release cannot start, there is no
+      // button, so let a newer waiting release take over by itself.
+      addEventListener('load', () => {
+        const timer = setInterval(async () => {
+          if (document.getElementById('root').childElementCount) return clearInterval(timer)
+          const waiting = (await navigator.serviceWorker?.getRegistration())?.waiting
+          if (!waiting) return
+          clearInterval(timer)
+          navigator.serviceWorker.addEventListener('controllerchange', () => location.reload())
+          waiting.postMessage({ type: 'SKIP_WAITING' })
+        }, 3000)
+      })
+    </script>
   </body>
 </html>
