@@ -79,7 +79,11 @@ override current scoring. `dictHash` in each asset catches dictionary changes bu
 
 ### Web app (`apps/web`)
 
-React 18 + Vite 6 + vite-plugin-pwa. Three screens, chosen by the address (`App.tsx`): the list (`SetupScreen`), `#/game/<id>` (`GameScreen`) and `#/contexto` (`SemanticScreen`), with settings/i18n via context. UI strings live in `src/i18n/{en,ru}.ts` — both files must stay key-identical.
+React + Vite + vite-plugin-pwa. Three screens, chosen by the address (`App.tsx`): the list (`SetupScreen`), `#/game/<id>` (`GameScreen`) and `#/contexto` (`SemanticScreen`), with settings/i18n via context. UI strings live in `src/i18n/{en,ru}.ts` — both files must stay key-identical; `t(key, values)` fills `{name}`, `n(key, count)` picks the plural form (`one|other`, `one|few|many`).
+
+The game screen is built for a phone held upright and never scrolls: boards on top (`Board.tsx`; more than four become small colour maps), below them either advice + entry + our own keyboard (`Advice.tsx`, `Entry.tsx`) or, while a word has no confirmed colours, the large tiles of `PaintPanel.tsx`. Colours of tiles are edited only there. Everything else opens in a `Sheet` (native `<dialog>`). `e2e/solver.spec.ts` checks that it fits on six screen sizes: run it after any change of `app.css`. What the advice line says comes from `state/position.ts`.
+
+Icons and the link preview are drawn by `node scripts/make-icons.mjs` from `public/favicon.svg`. The manifest `id` identifies installed apps and must never change.
 
 Solving runs in a Web Worker (`src/worker/`). The protocol is request/reply keyed by a monotonically increasing `id`: the worker drops queued requests older than `latest`, and `useSolver` ignores replies whose id isn't current. The worker caches dictionaries, opening books, pattern tables and per-row ratings per language+length across requests, so it is stateful and long-lived; `useSolver` respawns it once on crash and replays the last request.
 

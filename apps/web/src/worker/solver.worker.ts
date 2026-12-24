@@ -25,6 +25,8 @@ function post(reply: WorkerReply): void {
   self.postMessage(reply)
 }
 
+class LoadError extends Error {}
+
 async function drain(): Promise<void> {
   running = true
   while (queue.length > 0) {
@@ -33,7 +35,8 @@ async function drain(): Promise<void> {
     try {
       await handle(req)
     } catch (err) {
-      post({ id: req.id, type: 'error', message: err instanceof Error ? err.message : String(err) })
+      console.error(err)
+      post({ id: req.id, type: 'error', message: err instanceof LoadError ? 'network' : 'engine' })
     }
   }
   running = false
@@ -44,8 +47,8 @@ async function handle(req: SuggestRequest): Promise<void> {
   let dict = dicts.get(key)
   if (!dict) {
     post({ id: req.id, type: 'progress', message: 'loading-dictionary' })
-    const res = await fetch(req.dictUrl)
-    if (!res.ok) throw new Error(`dictionary fetch failed: HTTP ${res.status}`)
+    const res = await fetch(req.dictUrl).catch((e) => { throw new LoadError(String(e)) })
+    if (!res.ok) throw new LoadError(`dictionary: HTTP ${res.status}`)
     dict = parseDictAsset(await res.text())
     dicts.set(key, dict)
   }

@@ -1,5 +1,5 @@
 import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 
 /** GitHub Pages serves project sites at /<repo>/; user sites (<name>.github.io) at /. */
@@ -9,21 +9,34 @@ export function pagesBase(repository = process.env.GITHUB_REPOSITORY): string {
   return `/${repo}/`
 }
 
+/** Link previews need the full address of the picture, which only the deployment knows. */
+function linkPreview(repository = process.env.GITHUB_REPOSITORY): Plugin {
+  const owner = repository?.split('/')[0]
+  return {
+    name: 'link-preview',
+    transformIndexHtml: () =>
+      owner ? [{ tag: 'meta', attrs: { property: 'og:image', content: `https://${owner}.github.io${pagesBase()}preview.png` }, injectTo: 'head' }] : [],
+  }
+}
+
 export default defineConfig({
   base: pagesBase(),
   // Fixed on purpose: Vite's default moves forward with every major version and would silently drop older phones.
   build: { target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] },
   plugins: [
     react(),
+    linkPreview(),
     VitePWA({
       registerType: 'prompt',
-      includeAssets: ['favicon.svg'],
       manifest: {
-        name: 'wordsolv',
+        id: pagesBase(), // the identity of installed apps: never change it
+        lang: 'ru',
+        name: 'wordsolv — помощник для «Квордли» и Contexto',
         short_name: 'wordsolv',
-        description: 'Wordle / Quordle solver assistant (EN + RU)',
-        theme_color: '#6aaa64',
-        background_color: '#121213',
+        description: 'Подсказывает лучшее слово в «Квордли», «Вордли», Wordle и Contexto',
+        categories: ['games'],
+        theme_color: '#0e1014',
+        background_color: '#0e1014',
         display: 'standalone',
         icons: [
           { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any maskable' },
@@ -31,6 +44,7 @@ export default defineConfig({
         ],
       },
       workbox: {
+        globIgnores: ['preview.png'], // only for other sites
         globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', 'dict/ru-5.txt', 'dict/en-5.txt', 'dict/*.m0.bin', 'dict/SOURCES.md'],
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
         runtimeCaching: [

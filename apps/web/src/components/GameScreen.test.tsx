@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import type { BoardSummary, TileRepair } from '@wordsolv/solver-core'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { SettingsContext } from '../App'
 import { en } from '../i18n/en'
 import { I18nProvider } from '../i18n'
 import { loadSession, newSession, saveSession } from '../state/sessionStore'
 import type { Session, Settings } from '../state/types'
-import type { WorkerReply } from '../worker/protocol'
+import type { ResultReply, WorkerReply } from '../worker/protocol'
 import { GameScreen } from './GameScreen'
 
 // A stand-in for the real solver Worker, same shape as
@@ -39,53 +40,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderGame(session: Session, modeOverride: Settings['modeOverride'] = 'auto'): { unmount: () => void } {
-  const settings: Settings = { uiLang: 'en', theme: 'auto', glyphs: false, modeOverride }
+function renderGame(session: Session, update: (patch: Partial<Settings>) => void = () => {}): { unmount: () => void } {
+  const settings: Settings = { uiLang: 'en', theme: 'auto', glyphs: false, openings: { 'en-5': ['crane', 'moist'] } }
   return render(
-    <SettingsContext.Provider value={{ settings, update: () => {} }}>
+    <SettingsContext.Provider value={{ settings, update }}>
       <I18nProvider lang="en">
-        <GameScreen session={session} onExit={() => {}} onImported={() => {}} />
+        <GameScreen session={session} onExit={() => {}} onImported={() => {}} onAgain={() => {}} />
       </I18nProvider>
     </SettingsContext.Provider>,
   )
 }
-
-/** Waits for GameScreen's debounced initial `requestSuggest` to spawn the worker, then replies. */
-async function deliverLiteReply(): Promise<void> {
-  await waitFor(() => expect(FakeWorker.instances).toHaveLength(1))
-  const worker = FakeWorker.instances[0]
-  const posted = worker.posted[worker.posted.length - 1] as { id: number }
-  act(() => {
-    worker.emit({
-      id: posted.id,
-      type: 'result',
-      result: { suggestions: [], boards: [] },
-      effectiveMode: 'lite',
-      contradictions: [],
-      unknownGuesses: [],
-      ratings: [],
-      repairs: [],
-    })
-  })
-}
-
-it('does not show the deep-fallback banner for an Auto session that resolves to lite', async () => {
-  const session = newSession('en', 5, 1, undefined, 'auto')
-  renderGame(session, 'auto')
-
-  await deliverLiteReply()
-
-  await waitFor(() => expect(screen.queryByText(en['game.liteFallback'])).toBeNull())
-})
-
-it('shows the deep-fallback banner when the user explicitly chose Deep and got lite back', async () => {
-  const session = newSession('en', 5, 1, undefined, 'deep')
-  renderGame(session, 'auto') // modeOverride 'auto' defers to the session's own mode ('deep')
-
-  await deliverLiteReply()
-
-  await waitFor(() => expect(screen.getByText(en['game.liteFallback'])).toBeTruthy())
-})
 
 /** A one-board game with these words, all of them gray. */
 function gameWith(words: string[], maxGuesses = 6): Session {
@@ -95,53 +59,151 @@ function gameWith(words: string[], maxGuesses = 6): Session {
   return session
 }
 
+function type(word: string): void {
+  for (const ch of word) fireEvent.click(screen.getByTestId(`kb-${ch}`))
+}
+
 function enter(word: string): void {
-  fireEvent.change(screen.getByTestId('guess-input'), { target: { value: word } })
+  type(word)
   fireEvent.click(screen.getByTestId('guess-commit'))
+}
+
+const summary = (candidates: string[]): BoardSummary => ({ candidatesLeft: candidates.length, tier: 1, solvedWord: null, candidates })
+
+/** Answer the newest request. */
+async function answer(reply: Partial<ResultReply>): Promise<void> {
+  const before = posted().length
+  await waitFor(() => expect(posted().length).toBeGreaterThan(before === 0 ? 0 : before - 1))
+  const { id } = posted().at(-1)!
+  act(() =>
+    FakeWorker.instances[0].emit({
+      id, type: 'result', result: { suggestions: [], boards: [summary(['crane', 'moist'])] }, effectiveMode: 'lite',
+      contradictions: [], unknownGuesses: [], ratings: [], repairs: [], ...reply,
+    }),
+  )
 }
 
 const posted = (): { id: number; state: Session['state'] }[] =>
   FakeWorker.instances.flatMap((w) => w.posted) as { id: number; state: Session['state'] }[]
 
+const repair = { board: 0, guessIndex: 1, pos: 0, from: 0, to: 1, candidatesAfter: 3 } as TileRepair
+
 it('undo does not use the answer that belongs to the longer game', async () => {
   renderGame(gameWith(['crane', 'moist']))
-  await waitFor(() => expect(posted()).toHaveLength(1))
-  act(() => {
-    FakeWorker.instances[0].emit({
-      id: posted()[0].id,
-      type: 'result',
-      result: { suggestions: [], boards: [{ candidatesLeft: 0, tier: 1, solvedWord: null, candidates: [] }] },
-      effectiveMode: 'lite',
-      contradictions: [{ board: 0, guessIndex: 1 }],
-      unknownGuesses: [],
-      ratings: [],
-      repairs: [{ board: 0, guessIndex: 1, pos: 0, from: 0, to: 1, candidatesAfter: 3 }] as never,
-    })
-  })
-  expect(screen.getByTestId('repair-hint-0').textContent).toContain('moist')
+  await answer({ result: { suggestions: [], boards: [summary([])] }, contradictions: [{ board: 0, guessIndex: 1 }], repairs: [repair] })
+  expect(screen.getByTestId('row-0-1').className).toContain('conflict')
   fireEvent.click(screen.getByTestId('game-undo'))
-  expect(screen.queryByTestId('repair-hint-0')).toBeNull()
-  expect(screen.getByTestId('tile-0-0-0')).toBeTruthy()
+  expect(screen.queryByTestId('row-0-1')).toBeNull()
+  expect(screen.getByTestId('row-0-0')).toBeTruthy()
   fireEvent.click(screen.getByTestId('game-redo'))
-  expect(screen.getByTestId('tile-0-1-0')).toBeTruthy()
+  expect(screen.getByTestId('row-0-1')).toBeTruthy()
+})
+
+it('explains a contradiction and corrects it with one tap', async () => {
+  const session = gameWith(['crane', 'moist'])
+  renderGame(session)
+  await answer({ result: { suggestions: [], boards: [summary([])] }, contradictions: [{ board: 0, guessIndex: 1 }], repairs: [repair] })
+  expect(screen.getByTestId('no-match')).toBeTruthy()
+  fireEvent.click(screen.getByTestId('board-0'))
+  expect(screen.getByTestId('board-conflict').textContent).toContain(en['board.missing'])
+  fireEvent.click(screen.getByTestId('repair'))
+  expect(loadSession(session.id)?.state.boards[0].feedback).toEqual([0, 1])
+})
+
+it('one tap enters an advised word; Cancel takes it back into the entry field', async () => {
+  renderGame(gameWith([]))
+  await answer({ result: { suggestions: [{ word: 'moist', score: 1, source: 'entropy', isCandidateFor: [0] }], boards: [summary(['moist'])] } })
+  fireEvent.click(screen.getByTestId('suggestion-0'))
+  // the only word that fits: its colours are filled in, but the user has to confirm them
+  expect(screen.getByTestId('tile-0-0-0').dataset.colour).toBe('2')
+  expect(screen.queryByTestId('game-banner')).toBeNull()
+  fireEvent.click(screen.getByTestId('colouring-cancel'))
+  expect(screen.getByTestId('entry').textContent).toBe('moist')
+  expect(screen.queryByTestId('row-0-0')).toBeNull()
+})
+
+it('advice for an older position cannot be used', async () => {
+  renderGame(gameWith(['crane']))
+  await answer({ result: { suggestions: [{ word: 'moist', score: 1, source: 'entropy', isCandidateFor: [0] }], boards: [summary(['moist', 'joist'])] } })
+  expect((screen.getByTestId('suggestion-0') as HTMLButtonElement).disabled).toBe(false)
+  fireEvent.click(screen.getByTestId('row-0-0'))
+  fireEvent.click(screen.getByTestId('tile-0-0-0'))
+  fireEvent.click(screen.getByTestId('colouring-done'))
+  expect((screen.getByTestId('suggestion-0') as HTMLButtonElement).disabled).toBe(true)
+})
+
+it('enters my first words at once and asks for the colours one after another', () => {
+  renderGame(gameWith([]))
+  fireEvent.click(screen.getByTestId('my-openings'))
+  expect(screen.getByTestId('tile-0-0-0').textContent).toBe('c')
+  fireEvent.click(screen.getByTestId('colouring-done'))
+  expect(screen.getByTestId('tile-0-1-0').textContent).toBe('m')
+  fireEvent.click(screen.getByTestId('colouring-done'))
+  expect(screen.queryByTestId('paint')).toBeNull()
+  expect(screen.queryByTestId('my-openings')).toBeNull()
+})
+
+it('changes my first words, and refuses words of another length', () => {
+  const update = vi.fn()
+  renderGame(gameWith([]), update)
+  fireEvent.click(screen.getByTestId('game-menu'))
+  fireEvent.click(screen.getByTestId('menu-openings'))
+  const field = screen.getByTestId('openings-text') as HTMLInputElement
+  expect(field.value).toBe('crane moist')
+  fireEvent.change(field, { target: { value: 'slate four' } })
+  fireEvent.click(screen.getByTestId('openings-save'))
+  expect(screen.getByRole('alert')).toBeTruthy()
+  expect(update).not.toHaveBeenCalled()
+  fireEvent.change(field, { target: { value: ' Slate, crony ' } })
+  fireEvent.click(screen.getByTestId('openings-save'))
+  expect(update).toHaveBeenCalledWith({ openings: { 'en-5': ['slate', 'crony'] } })
+})
+
+it('a word that is in the list already needs a second Enter', () => {
+  renderGame(gameWith(['crane']))
+  enter('crane')
+  expect(screen.queryByTestId('paint')).toBeNull()
+  expect(screen.getByText(en['entry.again'].replace('{word}', 'crane'))).toBeTruthy()
+  fireEvent.click(screen.getByTestId('guess-commit'))
+  expect(screen.getByTestId('paint')).toBeTruthy()
+})
+
+it('takes letters from a real keyboard in any layout', () => {
+  renderGame(gameWith([]))
+  fireEvent.keyDown(document.body, { key: 'с', code: 'KeyC' }) // a Cyrillic layout
+  fireEvent.keyDown(document.body, { key: 'r', code: 'KeyR' })
+  fireEvent.keyDown(document.body, { key: 'x', code: 'KeyX' })
+  fireEvent.keyDown(document.body, { key: 'Backspace' })
+  expect(screen.getByTestId('entry').textContent).toBe('cr')
+})
+
+it('shows errors in plain words and tries again', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {})
+  renderGame(gameWith([]))
+  await waitFor(() => expect(posted()).toHaveLength(1))
+  act(() => FakeWorker.instances[0].emit({ id: posted()[0].id, type: 'error', message: 'network' }))
+  expect(screen.getByRole('alert').textContent).toBe(en['error.network'])
+  fireEvent.click(screen.getByTestId('game-retry'))
+  expect(posted()).toHaveLength(2)
 })
 
 it('asks for advice only after the colours of a new word are confirmed', async () => {
   renderGame(gameWith([]))
   await waitFor(() => expect(posted()).toHaveLength(1))
   enter('crane')
-  expect(screen.queryByTestId('guess-input')).toBeNull()
+  expect(screen.queryByTestId('entry')).toBeNull()
   await new Promise((r) => setTimeout(r, 500)) // longer than the delay before a request
   expect(posted()).toHaveLength(1)
   fireEvent.click(screen.getByTestId('colouring-done'))
   await waitFor(() => expect(posted()).toHaveLength(2))
   expect(posted()[1].state.guesses).toEqual(['crane'])
-  expect(screen.getByTestId('guess-input')).toBeTruthy()
+  expect(screen.getByTestId('entry')).toBeTruthy()
 })
 
 it('keeps a tap even if the app is closed right after it', () => {
   const session = gameWith(['crane'])
   const { unmount } = renderGame(session)
+  fireEvent.click(screen.getByTestId('row-0-0'))
   fireEvent.click(screen.getByTestId('tile-0-0-0'))
   unmount()
   expect(loadSession(session.id)?.state.boards[0].feedback).toEqual([1])
@@ -154,7 +216,7 @@ it('is not out of guesses before the last word is coloured, and then offers one 
   fireEvent.click(screen.getByTestId('colouring-done'))
   expect(screen.getByTestId('game-banner').textContent).toContain(en['game.gameOver'])
   fireEvent.click(screen.getByTestId('add-guess'))
-  expect(screen.getByTestId('guess-input')).toBeTruthy()
+  expect(screen.getByTestId('entry')).toBeTruthy()
 })
 
 it('shows what another window saved instead of overwriting it', () => {
@@ -163,10 +225,11 @@ it('shows what another window saved instead of overwriting it', () => {
   renderGame(session)
   const theirs = gameWith(['crane', 'moist'])
   saveSession({ ...theirs, id: session.id, updatedAt: session.updatedAt + 1000 })
+  fireEvent.click(screen.getByTestId('row-0-0'))
   fireEvent.click(screen.getByTestId('tile-0-0-0'))
   expect(loadSession(session.id)?.state.guesses).toEqual(['crane', 'moist'])
-  expect(screen.getByTestId('tile-0-1-0')).toBeTruthy()
-  expect(screen.getByRole('status').textContent).toContain(en['game.otherWindow'])
+  expect(screen.getByTestId('row-0-1')).toBeTruthy()
+  expect(screen.getByText(en['game.otherWindow'])).toBeTruthy()
 })
 
 it('follows changes that another window makes', () => {
@@ -175,5 +238,5 @@ it('follows changes that another window makes', () => {
   renderGame(session)
   saveSession({ ...gameWith(['crane', 'moist']), id: session.id, updatedAt: session.updatedAt + 1000 })
   act(() => void window.dispatchEvent(new StorageEvent('storage')))
-  expect(screen.getByTestId('tile-0-1-0')).toBeTruthy()
+  expect(screen.getByTestId('row-0-1')).toBeTruthy()
 })

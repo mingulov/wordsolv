@@ -3,30 +3,70 @@ import { useEffect, useState } from 'react'
 import { defaultMaxGuesses, type Language } from '@wordsolv/solver-core'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
-import { MAX_GUESSES } from '../state/gameReducer'
+import { gameDetails, gameName } from '../state/gameName'
+import { MAX_GUESSES, solveRowOf } from '../state/gameReducer'
 import { downloadOwnData } from '../state/ownData'
 import { deleteDamaged, deleteSession, loadStore, newSession, saveSession } from '../state/sessionStore'
-import type { Session } from '../state/types'
+import type { GameKind, Session } from '../state/types'
+import { AboutDialog } from './AboutDialog'
+import { Icon } from './Icon'
 import { Notice, type NoticeContent } from './Notice'
+import { SettingsDialog } from './SettingsDialog'
 
-export function SetupScreen({
-  onOpen,
-  onResume,
-  onOpenSemantic,
-}: {
+interface Props {
   onOpen: (s: Session) => void
   onResume: (id: string) => void
   onOpenSemantic: () => void
+}
+
+const keyOf = (g: GameKind): string => `${g.language}-${g.wordLength}x${g.boardCount}`
+
+function solvedBoards({ state }: Session): number {
+  return state.boards.filter((_, b) => solveRowOf(state, b) !== -1).length
+}
+
+function timeOf(ms: number, lang: string): string {
+  const then = new Date(ms)
+  const today = then.toDateString() === new Date().toDateString()
+  return then.toLocaleString(lang, today ? { hour: '2-digit', minute: '2-digit' } : { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
+}
+
+/** One choice of a few, as buttons. */
+function Choice<T extends string | number>({ label, value, options, onChange, testId }: {
+  label: string
+  value: T
+  options: readonly (readonly [T, string])[]
+  onChange: (v: T) => void
+  testId: string
 }): JSX.Element {
-  const { t } = useI18n()
-  const { settings } = useSettings()
-  const [language, setLanguage] = useState<Language>('ru')
-  const [wordLength, setWordLength] = useState(5)
-  const [boardCount, setBoardCount] = useState(4)
-  const [maxGuesses, setMaxGuesses] = useState<number | ''>('')
+  return (
+    <fieldset className="choice">
+      <legend>{label}</legend>
+      <div>
+        {options.map(([v, text]) => (
+          <label key={v} className={v === value ? 'on' : ''}>
+            <input type="radio" name={testId} data-testid={`${testId}-${v}`} checked={v === value} onChange={() => onChange(v)} />
+            {text}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  )
+}
+
+export function SetupScreen({ onOpen, onResume, onOpenSemantic }: Props): JSX.Element {
+  const i18n = useI18n()
+  const { t, lang } = i18n
+  const { settings, update } = useSettings()
+  const { last } = settings
+  const [language, setLanguage] = useState<Language>(last?.language ?? lang)
+  const [wordLength, setWordLength] = useState(last?.wordLength ?? 5)
+  const [boardCount, setBoardCount] = useState(last?.boardCount ?? 4)
+  const [maxGuesses, setMaxGuesses] = useState(last?.maxGuesses ? String(last.maxGuesses) : '')
   const [badLimit, setBadLimit] = useState(false)
   const [store, setStore] = useState(loadStore)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
+  const [dialog, setDialog] = useState<'settings' | 'about' | null>(null)
   const refresh = (): void => setStore(loadStore())
 
   useEffect(() => {
@@ -38,12 +78,17 @@ export function SetupScreen({
     }
   }, [])
 
-  const start = (): void => {
-    if (maxGuesses !== '' && !(Number.isInteger(maxGuesses) && maxGuesses >= 1 && maxGuesses <= MAX_GUESSES)) {
+  const start = (kind: GameKind): void => {
+    update({ last: kind })
+    onOpen(newSession(kind.language, kind.wordLength, kind.boardCount, kind.maxGuesses, 'auto'))
+  }
+  const startOther = (): void => {
+    const limit = maxGuesses.trim() === '' ? undefined : Number(maxGuesses)
+    if (limit !== undefined && !(Number.isInteger(limit) && limit >= 1 && limit <= MAX_GUESSES)) {
       setBadLimit(true)
       return
     }
-    onOpen(newSession(language, wordLength, boardCount, maxGuesses === '' ? undefined : maxGuesses, settings.modeOverride))
+    start({ language, wordLength, boardCount, ...(limit !== undefined && { maxGuesses: limit }) })
   }
   const remove = (s: Session): void => {
     deleteSession(s.id)
@@ -55,94 +100,111 @@ export function SetupScreen({
     setNotice({ text: t('setup.deleted'), action: { label: t('notice.undo'), run: restore } })
   }
 
+  const usual: GameKind[] = [4, 1].map((n) => ({ language: lang, wordLength: 5, boardCount: n }))
+  const kinds = [...(last ? [last] : []), ...usual].filter((k, i, all) => all.findIndex((x) => keyOf(x) === keyOf(k)) === i)
+  const [newest] = store.sessions
+  const unfinished = newest && solvedBoards(newest) < newest.state.boardCount ? newest : null
+
+  const details = (s: Session): string => {
+    const solved = solvedBoards(s)
+    const all = s.state.boardCount
+    return [timeOf(s.updatedAt, lang), solved === all ? t('setup.won') : all > 1 ? t('setup.solved', { a: solved, b: all }) : null].filter(Boolean).join(' · ')
+  }
+
   return (
-    <div className="screen">
-      <h1>{t('app.title')}</h1>
-      <section>
-        <h2>{t('setup.otherGames')}</h2>
-        <div className="row">
-          <button data-testid="setup-open-semantic" onClick={onOpenSemantic}>
-            {t('setup.semantic')}
+    <div className="app page">
+      <header className="bar">
+        <h1 className="logo">{t('app.title')}</h1>
+        <button className="ico" data-testid="settings-open" aria-label={t('dialog.settings')} onClick={() => setDialog('settings')}><Icon name="settings" /></button>
+      </header>
+      <p className="intro">{t('app.about')}</p>
+
+      {unfinished && (
+        <button className="card continue" data-testid="continue" onClick={() => onResume(unfinished.id)}>
+          <b>{t('setup.continue')}: {gameName(unfinished.state, i18n)}</b>
+          <span>{unfinished.state.guesses.slice(-4).join(', ') || t('setup.empty')}</span>
+        </button>
+      )}
+
+      <h2>{t('setup.newGame')}</h2>
+      <div className="cards">
+        {kinds.map((k) => (
+          <button className="card" key={keyOf(k)} data-testid={`start-${keyOf(k)}`} onClick={() => start(k)}>
+            <span className={`pic p${k.boardCount <= 4 ? k.boardCount : 'many'}`} aria-hidden="true">{Array.from({ length: Math.min(k.boardCount, 9) }, (_, i) => <i key={i} />)}</span>
+            <b>{gameName(k, i18n)}</b>
+            <span>{gameDetails(k, i18n)}</span>
           </button>
-        </div>
-      </section>
-      <section>
-        <h2>{t('setup.newGame')}</h2>
-        <div className="row">
+        ))}
+        <button className="card" data-testid="setup-open-semantic" onClick={onOpenSemantic}>
+          <span className="pic bars" aria-hidden="true"><i /><i /><i /></span>
+          <b>{t('setup.contexto')}</b>
+          <span>{t('setup.contextoHint')}</span>
+        </button>
+      </div>
+
+      <details className="other" data-testid="setup-other">
+        <summary>{t('setup.other')}</summary>
+        <Choice label={t('setup.language')} testId="language" value={language} onChange={setLanguage} options={[['ru', 'Русский'], ['en', 'English']]} />
+        <Choice label={t('setup.length')} testId="length" value={wordLength} onChange={setWordLength} options={[4, 5, 6, 7, 8].map((x) => [x, String(x)] as const)} />
+        <div className="fields">
           <label>
-            {t('setup.language')}{' '}
-            <select value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
-              <option value="ru">RU</option>
-              <option value="en">EN</option>
+            {t('setup.boards')}
+            <select data-testid="boards" value={boardCount} onChange={(e) => setBoardCount(Number(e.target.value))}>
+              {Array.from({ length: 16 }, (_, i) => i + 1).map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
           </label>
           <label>
-            {t('setup.length')}{' '}
-            <select value={wordLength} onChange={(e) => setWordLength(Number(e.target.value))}>
-              {[4, 5, 6, 7, 8].map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t('setup.boards')}{' '}
-            <select value={boardCount} onChange={(e) => setBoardCount(Number(e.target.value))}>
-              {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
-                <option key={n} value={n}>{n}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            {t('setup.maxGuesses')}{' '}
+            {t('setup.maxGuesses')}
             <input
-              type="number"
-              min={1}
-              max={MAX_GUESSES}
+              type="text" inputMode="numeric" data-testid="limit" aria-invalid={badLimit}
               placeholder={String(defaultMaxGuesses(boardCount))}
               value={maxGuesses}
               onChange={(e) => {
                 setBadLimit(false)
-                setMaxGuesses(e.target.value === '' ? '' : Number(e.target.value))
+                setMaxGuesses(e.target.value)
               }}
-              style={{ width: '5em' }}
             />
           </label>
-          <button data-testid="setup-new-game" onClick={start}>
-            {t('setup.start')}
+          <button className="btn primary" data-testid="setup-new-game" onClick={startOther}>{t('setup.start')}</button>
+        </div>
+        {badLimit && <p className="banner error" role="alert">{t('setup.badLimit', { n: MAX_GUESSES })}</p>}
+      </details>
+
+      {store.newer > 0 && <p className="banner warn" data-testid="store-newer">{t('data.newer')}</p>}
+      {store.damaged > 0 && (
+        <div className="banner warn" data-testid="store-damaged">
+          <p>{t('data.damaged', { n: store.damaged })}</p>
+          <button className="btn" onClick={downloadOwnData}>{t('data.download')}</button>{' '}
+          <button
+            className="btn"
+            onClick={() => {
+              deleteDamaged()
+              refresh()
+            }}
+          >
+            {t('setup.delete')}
           </button>
         </div>
-        {badLimit && <p className="banner error" role="alert">{t('setup.badLimit').replace('{n}', String(MAX_GUESSES))}</p>}
-      </section>
-      <section>
-        <h2>{t('setup.sessions')}</h2>
-        {store.newer > 0 && <p className="banner warn" data-testid="store-newer">{t('data.newer')}</p>}
-        {store.damaged > 0 && (
-          <div className="banner warn row" data-testid="store-damaged">
-            <span>{t('data.damaged').replace('{n}', String(store.damaged))}</span>
-            <button onClick={downloadOwnData}>{t('data.download')}</button>
-            <button
-              onClick={() => {
-                deleteDamaged()
-                refresh()
-              }}
-            >
-              {t('setup.delete')}
+      )}
+      {store.sessions.length > 0 && <h2>{t('setup.sessions')}</h2>}
+      <ul className="saved" data-testid="setup-sessions">
+        {store.sessions.map((s) => (
+          <li key={s.id}>
+            <button className="open" data-testid={`session-${s.id}`} onClick={() => onResume(s.id)}>
+              <b>{gameName(s.state, i18n)}</b> <small>{details(s)}</small>
+              <span>{s.state.guesses.join(', ') || t('setup.empty')}</span>
             </button>
-          </div>
-        )}
-        <div data-testid="setup-sessions">
-          {store.sessions.length === 0 && <p>{t('setup.noSessions')}</p>}
-          {store.sessions.map((s) => (
-            <div key={s.id} className="row">
-              <button data-testid={`session-${s.id}`} onClick={() => onResume(s.id)}>
-                {s.name} · {s.state.guesses.length} {t('game.guesses')}
-              </button>
-              <button data-testid={`delete-${s.id}`} onClick={() => remove(s)}>{t('setup.delete')}</button>
-            </div>
-          ))}
-        </div>
-      </section>
+            <button className="ico" data-testid={`delete-${s.id}`} aria-label={t('setup.deleteGame', { name: gameName(s.state, i18n) })} onClick={() => remove(s)}>
+              <Icon name="trash" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      <footer><button className="link" data-testid="about-open" onClick={() => setDialog('about')}>{t('dialog.about')}</button></footer>
+
       <Notice notice={notice} onClose={() => setNotice(null)} />
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'about' && <AboutDialog onClose={() => setDialog(null)} />}
     </div>
   )
 }

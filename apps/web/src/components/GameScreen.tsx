@@ -1,50 +1,83 @@
 import type { JSX } from 'react'
 import { useEffect, useReducer, useRef, useState } from 'react'
-import { solvedWordOf } from '@wordsolv/solver-core'
+import { normalizeWord, solvedWordOf } from '@wordsolv/solver-core'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
-import { gameReducer, MAX_GUESSES, rowToColour, type GameUIState } from '../state/gameReducer'
+import { gameName } from '../state/gameName'
+import { gameReducer, MAX_GUESSES, rowToColour, solveRowOf, type GameUIState } from '../state/gameReducer'
+import { certainColours, deadLetters } from '../state/position'
 import { loadSession, saveSession } from '../state/sessionStore'
+import { openingsKey } from '../state/settingsStore'
 import { dictUrlFor, m0UrlFor, m1UrlFor, type Session } from '../state/types'
 import { useAutosave } from '../state/useAutosave'
 import { useSolver } from '../worker/useSolver'
 import { AboutDialog } from './AboutDialog'
-import { BoardsGrid } from './BoardsGrid'
-import { GuessInput } from './GuessInput'
-import { GuessQualityPanel } from './GuessQualityPanel'
+import { Advice } from './Advice'
+import { Board, MiniBoard } from './Board'
+import { BoardSheet } from './BoardSheet'
+import { Entry } from './Entry'
+import { Icon } from './Icon'
 import { ImportExportDialog } from './ImportExportDialog'
 import { Notice, type NoticeContent } from './Notice'
+import { OpeningsSheet } from './OpeningsSheet'
+import { PaintPanel } from './PaintPanel'
+import { QualitySheet } from './QualitySheet'
 import { SettingsDialog } from './SettingsDialog'
+import { Sheet } from './Sheet'
 import { StorageWarning } from './StorageWarning'
-import { SuggestionsPanel } from './SuggestionsPanel'
 
-const SUGGEST_DEBOUNCE_MS = 400
+const SUGGEST_DEBOUNCE_MS = 150
+/** With more boards than this, each one is only a small map of its colours. */
+const MAX_FULL_BOARDS = 4
 
-export function GameScreen({ session, onExit, onImported }: { session: Session; onExit: () => void; onImported: (s: Session) => void }): JSX.Element {
-  const { t } = useI18n()
+type Dialog = 'menu' | 'quality' | 'openings' | 'io' | 'settings' | 'about' | { board: number }
+
+interface Props {
+  session: Session
+  onExit: () => void
+  /** Continue with another game: an imported one. */
+  onImported: (s: Session) => void
+  /** Start a new game of the same kind. */
+  onAgain: (finished: Session) => void
+}
+
+export function GameScreen({ session, onExit, onImported, onAgain }: Props): JSX.Element {
+  const i18n = useI18n()
+  const { t, n } = i18n
   const { settings } = useSettings()
   const [ui, dispatch] = useReducer(gameReducer, { session, undone: [] } satisfies GameUIState)
-  const { reply, replyState, busy, progress, error, requestSuggest } = useSolver()
-  const [prefill, setPrefill] = useState('')
-  const [dialog, setDialog] = useState<'none' | 'io' | 'settings' | 'about'>('none')
+  const { reply, replyState, progress, error, requestSuggest } = useSolver()
+  const [typed, setTyped] = useState('')
+  const [editing, setEditing] = useState<number | null>(null)
+  const [dialog, setDialog] = useState<Dialog | null>(null)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
+  /** A word that is in the list already: entering it once more adds it anyway. */
+  const repeated = useRef<string | null>(null)
+  /** Words the user was already told about. */
+  const unknown = useRef(new Set(session.state.guesses))
   /** The stored copy that this window knows. */
   const base = useRef(session.updatedAt)
 
   const { state } = ui.session
   const colouring = rowToColour(ui.session)
+  /** The row whose colours are being set, or null. */
+  const painting = colouring ?? (editing !== null && editing < state.guesses.length ? editing : null)
   // An answer can belong to an older position, for example right after Undo: never use its board data then.
   const current = replyState === state ? reply : null
-  const mode = settings.modeOverride === 'auto' ? ui.session.mode : settings.modeOverride
+
+  const request = (): void => requestSuggest(state, 'lite', dictUrlFor(state), m0UrlFor(state), m1UrlFor(state))
+  useEffect(() => {
+    if (painting !== null || replyState === state) return
+    const h = setTimeout(request, state.guesses.length === 0 ? 0 : SUGGEST_DEBOUNCE_MS)
+    return () => clearTimeout(h)
+  }, [state, painting, replyState, requestSuggest])
 
   useEffect(() => {
-    if (colouring !== null) return // the new row has no colours yet
-    const h = setTimeout(
-      () => requestSuggest(state, mode, dictUrlFor(state), m0UrlFor(state), m1UrlFor(state)),
-      state.guesses.length === 0 ? 0 : SUGGEST_DEBOUNCE_MS,
-    )
-    return () => clearTimeout(h)
-  }, [state, mode, colouring, requestSuggest])
+    const word = current?.unknownGuesses.find((w) => !unknown.current.has(w))
+    if (!word) return
+    unknown.current.add(word)
+    setNotice({ text: t('entry.unknown', { word }) })
+  }, [current, t])
 
   const saveStatus = useAutosave(ui.session, {
     save: (s) => {
@@ -63,103 +96,171 @@ export function GameScreen({ session, onExit, onImported }: { session: Session; 
     },
   })
 
-  const solvedCount = state.boards.filter((_, b) => solvedWordOf(state, b) !== null).length
+  const solved = state.boards.map((_, b) => solvedWordOf(state, b) !== null)
   const left = state.maxGuesses - state.guesses.length
-  const over = left <= 0 && colouring === null && solvedCount < state.boardCount
-  const won = solvedCount === state.boardCount && state.boardCount > 0 && state.guesses.length > 0
+  const won = colouring === null && solved.every(Boolean)
+  const over = colouring === null && !won && left <= 0
 
-  const progressText =
-    progress === 'loading-dictionary' ? t('game.loadingDict')
-    : progress === 'loading-book' ? t('game.loadingBook')
-    : progress === 'building-table' ? t('game.buildingTable')
-    : progress === 'rating-guesses' ? t('game.ratingGuesses')
-    : null
+  const enter = (words: string[]): void => {
+    const colours = state.boards.map((_, b) => certainColours(words[0], current?.result.boards[b]?.candidates ?? []))
+    dispatch({ type: 'commitGuess', words, colours: words.length === 1 ? colours : undefined })
+    setTyped('')
+    setEditing(null)
+    setNotice(null)
+    repeated.current = null
+  }
 
-  const contradictedBoards =
-    current?.result.boards.flatMap((b, i) => (b.candidatesLeft === 0 && b.solvedWord === null ? [i] : [])) ?? []
-  const unsolvedLeft = current?.result.boards.filter((b) => b.solvedWord === null).length ?? 0
-  const allContradicted = contradictedBoards.length > 0 && contradictedBoards.length === unsolvedLeft
+  const submit = (): void => {
+    const word = normalizeWord(state.language, typed)
+    if (word === null || word.length !== state.wordLength) {
+      setNotice({ text: t('entry.short', { letters: n('n.letters', state.wordLength) }) })
+    } else if (state.guesses.includes(word) && repeated.current !== word) {
+      repeated.current = word
+      setNotice({ text: t('entry.again', { word }) })
+    } else {
+      enter([word])
+    }
+  }
+
+  const conflictOf = (b: number): number | null => current?.contradictions.find((c) => c.board === b)?.guessIndex ?? null
+  const boardProps = (b: number) => ({
+    session: ui.session,
+    board: b,
+    summary: current?.result.boards[b] ?? null,
+    conflict: conflictOf(b),
+    onOpen: () => setDialog({ board: b }),
+    onEditRow: (row: number) => {
+      setDialog(null)
+      setEditing(row)
+    },
+  })
+  const openBoards = solved.flatMap((s, b) => (s ? [] : [b]))
+  const noWords = openBoards.filter((b) => current?.result.boards[b]?.candidatesLeft === 0)
+
+  const openings = settings.openings[openingsKey(state)] ?? []
+  const canOpen = state.guesses.length === 0 && openings.length <= state.maxGuesses ? openings : []
+
+  const full = state.boardCount <= MAX_FULL_BOARDS
+  /** Two solved boards side by side need little room. */
+  const collapsed = (b: number): boolean => {
+    const pair = [b - (b % 2), b - (b % 2) + 1].filter((x) => x < state.boardCount)
+    return state.boardCount > 2 && !solved.every(Boolean) && pair.every((x) => solved[x])
+  }
+  const rowSizes = state.boardCount > 2 && full
+    ? Array.from({ length: Math.ceil(state.boardCount / 2) }, (_, r) => (collapsed(r * 2) ? 'auto' : 'minmax(0, 1fr)')).join(' ')
+    : undefined
+
+  const panel = (): JSX.Element => {
+    if (painting !== null)
+      return (
+        <PaintPanel
+          session={ui.session}
+          row={painting}
+          repairs={current?.repairs ?? []}
+          dispatch={dispatch}
+          onDone={() => (colouring !== null ? dispatch({ type: 'finishColouring' }) : setEditing(null))}
+          onCancel={colouring === null ? undefined : () => {
+            if (ui.session.uncoloured === 1) setTyped(state.guesses[colouring])
+            dispatch({ type: 'cancelColouring' })
+          }}
+        />
+      )
+    if (won || over)
+      return (
+        <section className="result" data-testid="game-banner">
+          <h2>{won ? `${t('game.victory')} ${n('n.guesses', Math.max(...state.boards.map((_, b) => solveRowOf(state, b))) + 1)}` : t('game.gameOver')}</h2>
+          <div className="actions">
+            {over && state.maxGuesses < MAX_GUESSES && (
+              <button className="btn" data-testid="add-guess" onClick={() => dispatch({ type: 'addGuess' })}>{t('game.oneMore')}</button>
+            )}
+            <button className="btn primary" data-testid="game-again" onClick={() => onAgain(ui.session)}>{t('game.again')}</button>
+          </div>
+        </section>
+      )
+    return (
+      <>
+        {error ? (
+          <div className="advice"><p className="waiting bad" role="alert">{t(error === 'network' ? 'error.network' : 'error.engine')}</p>
+            <button className="btn" data-testid="game-retry" onClick={request}>{t('game.retry')}</button></div>
+        ) : noWords.length > 0 && noWords.length === openBoards.length ? (
+          <div className="advice" data-testid="no-match"><p className="waiting bad">{t('game.noMatch')}</p>
+            <button className="btn" onClick={() => setDialog({ board: noWords[0] })}>{t('game.check')}</button></div>
+        ) : (
+          <Advice
+            reply={reply}
+            current={current !== null}
+            played={state.guesses}
+            openings={canOpen}
+            progress={progress === 'loading-dictionary' ? t('game.loading') : null}
+            onPick={enter}
+          />
+        )}
+        <Entry
+          language={state.language}
+          length={state.wordLength}
+          value={typed}
+          dead={deadLetters(state)}
+          onChange={setTyped}
+          onEnter={submit}
+        />
+      </>
+    )
+  }
+
+  const menuItem = (to: Dialog, label: string, testId: string): JSX.Element => (
+    <li><button data-testid={testId} onClick={() => setDialog(to)}>{label}</button></li>
+  )
 
   return (
-    <div className="screen">
-      <div className="row">
-        <button data-testid="game-back" onClick={onExit}>← {t('game.back')}</button>
-        <span>
-          {state.guesses.length} {t('game.of')} {state.maxGuesses} {t('game.guesses')}
-        </span>
-        <button data-testid="game-undo" onClick={() => dispatch({ type: 'undoLastGuess' })} disabled={state.guesses.length === 0}>
-          {t('game.undo')}
-        </button>
+    <div className="app game" data-painting={painting !== null}>
+      <header className="bar">
+        <button className="ico" data-testid="game-back" aria-label={t('game.back')} onClick={onExit}><Icon name="back" /></button>
+        <h1>{gameName(state, i18n)}</h1>
+        <span className={`count${left <= 1 && !won ? ' few' : ''}`} data-testid="game-count">{t('game.count', { a: state.guesses.length, b: state.maxGuesses })}</span>
         {ui.undone.length > 0 && (
-          <button data-testid="game-redo" onClick={() => dispatch({ type: 'redo' })}>{t('game.redo')}</button>
+          <button className="ico" data-testid="game-redo" aria-label={t('game.redo')} onClick={() => dispatch({ type: 'redo' })}><Icon name="redo" /></button>
         )}
-        <span style={{ flex: 1 }} />
-        <button data-testid="export-open" onClick={() => setDialog('io')}>{t('dialog.importExport')}</button>
-        <button data-testid="settings-open" onClick={() => setDialog('settings')}>{t('dialog.settings')}</button>
-        <button data-testid="about-open" onClick={() => setDialog('about')}>{t('dialog.about')}</button>
-      </div>
-
+        <button className="ico" data-testid="game-undo" aria-label={t('game.undo')} disabled={state.guesses.length === 0} onClick={() => dispatch({ type: 'undoLastGuess' })}>
+          <Icon name="undo" />
+        </button>
+        <button className="ico" data-testid="game-menu" aria-label={t('game.menu')} onClick={() => setDialog('menu')}><Icon name="more" /></button>
+      </header>
       <StorageWarning status={saveStatus} />
-      {error && (
-        <p className="banner error">
-          {t('game.workerError')}: {error} ({state.language}-{state.wordLength})
-          <button data-testid="game-retry" onClick={() => requestSuggest(state, mode, dictUrlFor(state), m0UrlFor(state), m1UrlFor(state))}>
-            {t('game.retry')}
-          </button>
-        </p>
-      )}
-      {reply && reply.effectiveMode === 'lite' && mode === 'deep' && (
-        <p className="banner warn">{t('game.liteFallback')}</p>
-      )}
-      {reply && reply.unknownGuesses.length > 0 && (
-        <p className="banner warn">{t('game.unknownWord')} {reply.unknownGuesses.join(', ')}</p>
-      )}
-      {won && <p className="banner" data-testid="game-banner">🎉 {t('game.victory')} ({state.guesses.length} {t('game.guesses')})</p>}
-      {over && (
-        <p className="banner error" data-testid="game-banner">
-          {t('game.gameOver')}{' '}
-          {state.maxGuesses < MAX_GUESSES && (
-            <button data-testid="add-guess" onClick={() => dispatch({ type: 'addGuess' })}>{t('game.oneMore')}</button>
-          )}
-        </p>
-      )}
-      {!won && !over && colouring === null && left === 1 && <p className="banner warn" data-testid="game-banner">⚠ {t('game.lastGuess')}</p>}
 
-      {colouring !== null && (
-        <p className="banner row" data-testid="colour-prompt">
-          <span>{t('game.colourPrompt').replace('{word}', state.guesses[colouring])}</span>
-          <button data-testid="colouring-done" onClick={() => dispatch({ type: 'finishColouring' })}>{t('game.done')}</button>
-        </p>
-      )}
-      {!won && !over && colouring === null && (
-        <>
-          <SuggestionsPanel
-            reply={reply}
-            busy={busy || (!current && !error)}
-            progressText={progressText}
-            onPick={setPrefill}
-            contradictedBoards={contradictedBoards}
-            allContradicted={allContradicted}
-          />
-          <GuessInput
-            language={state.language}
-            wordLength={state.wordLength}
-            prefill={prefill}
-            onCommit={(word) => {
-              setPrefill('')
-              dispatch({ type: 'commitGuess', words: [word] })
-            }}
-          />
-        </>
-      )}
-
-      <BoardsGrid session={ui.session} dispatch={dispatch} reply={current} />
-      <GuessQualityPanel ratings={reply?.ratings ?? []} />
+      <main className={`boards ${full ? `b${state.boardCount}` : 'many'}`} style={{ gridTemplateRows: rowSizes }}>
+        {state.boards.map((_, b) =>
+          full
+            ? <Board key={b} {...boardProps(b)} showNext={!won && !over && painting === null} collapsed={collapsed(b)} />
+            : <MiniBoard key={b} {...boardProps(b)} />,
+        )}
+      </main>
+      <div className="panel">{panel()}</div>
 
       <Notice notice={notice} onClose={() => setNotice(null)} />
-      {dialog === 'io' && <ImportExportDialog session={ui.session} onClose={() => setDialog('none')} onImported={onImported} />}
-      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog('none')} />}
-      {dialog === 'about' && <AboutDialog onClose={() => setDialog('none')} />}
+      {dialog === 'menu' && (
+        <Sheet title={gameName(state, i18n)} onClose={() => setDialog(null)}>
+          <ul className="menu">
+            {menuItem('quality', t('quality.title'), 'menu-quality')}
+            {menuItem('openings', t('openings.title'), 'menu-openings')}
+            {menuItem('io', t('dialog.importExport'), 'export-open')}
+            {menuItem('settings', t('dialog.settings'), 'settings-open')}
+            {menuItem('about', t('dialog.about'), 'about-open')}
+          </ul>
+        </Sheet>
+      )}
+      {dialog === 'quality' && <QualitySheet ratings={reply?.ratings.slice(0, state.guesses.length) ?? []} onClose={() => setDialog(null)} />}
+      {dialog === 'openings' && <OpeningsSheet game={state} onClose={() => setDialog(null)} />}
+      {dialog === 'io' && <ImportExportDialog session={ui.session} onClose={() => setDialog(null)} onImported={onImported} />}
+      {dialog === 'settings' && <SettingsDialog onClose={() => setDialog(null)} />}
+      {dialog === 'about' && <AboutDialog onClose={() => setDialog(null)} />}
+      {typeof dialog === 'object' && dialog !== null && (
+        <BoardSheet
+          {...boardProps(dialog.board)}
+          repairs={current?.repairs.filter((r) => r.board === dialog.board) ?? []}
+          dispatch={dispatch}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </div>
   )
 }

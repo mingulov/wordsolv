@@ -1,18 +1,34 @@
+import { normalizeWord, type Language } from '@wordsolv/solver-core'
 import { read, write } from './storage'
 import type { Settings } from './types'
 
 const KEY = 'wordsolv:settings'
 
-const ALLOWED: { [K in keyof Settings]: readonly Settings[K][] } = {
-  uiLang: ['en', 'ru'],
-  theme: ['auto', 'light', 'dark'],
-  glyphs: [false, true],
-  modeOverride: ['auto', 'deep', 'lite'],
-}
+/** For `settings.openings`. */
+export const openingsKey = (game: { language: Language; wordLength: number }): string => `${game.language}-${game.wordLength}`
 
 export function defaultSettings(): Settings {
   const ru = typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('ru')
-  return { uiLang: ru ? 'ru' : 'en', theme: 'auto', glyphs: false, modeOverride: 'auto' }
+  return { uiLang: ru ? 'ru' : 'en', theme: 'auto', glyphs: false, openings: { 'ru-5': ['терка', 'пилон', 'судья'] } }
+}
+
+const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const inRange = (v: unknown, from: number, to: number): boolean => Number.isInteger(v) && Number(v) >= from && Number(v) <= to
+
+function validOpenings(value: unknown): Settings['openings'] {
+  if (!isObject(value)) return {}
+  const fits = ([key, words]: [string, unknown]): boolean => {
+    const [language, length] = key.split('-')
+    return Array.isArray(words) && words.every((w) => typeof w === 'string' && w.length === Number(length) && normalizeWord(language as Language, w) === w)
+  }
+  return Object.fromEntries(Object.entries(value).filter(fits)) as Settings['openings']
+}
+
+function validLast(value: unknown): Settings['last'] {
+  if (!isObject(value)) return undefined
+  const { language, wordLength, boardCount, maxGuesses } = value
+  const ok = (language === 'ru' || language === 'en') && inRange(wordLength, 4, 8) && inRange(boardCount, 1, 16)
+  return ok && (maxGuesses === undefined || inRange(maxGuesses, 1, 50)) ? (value as unknown as Settings['last']) : undefined
 }
 
 export function loadSettings(): Settings {
@@ -23,11 +39,19 @@ export function loadSettings(): Settings {
   } catch {
     /* damaged: use the defaults */
   }
-  if (typeof stored !== 'object' || stored === null || Array.isArray(stored)) return defaults
-  const merged: Record<string, unknown> = { ...defaults, ...stored }
-  for (const [key, allowed] of Object.entries(ALLOWED))
-    if (!(allowed as readonly unknown[]).includes(merged[key])) merged[key] = defaults[key as keyof Settings]
-  return merged as unknown as Settings
+  if (!isObject(stored)) return defaults
+  const oneOf = <T,>(value: unknown, allowed: readonly T[], fallback: T): T =>
+    allowed.includes(value as T) ? (value as T) : fallback
+  const settings: Settings = {
+    ...stored, // keep what other versions of the app stored
+    uiLang: oneOf(stored.uiLang, ['en', 'ru'], defaults.uiLang),
+    theme: oneOf(stored.theme, ['auto', 'light', 'dark'], defaults.theme),
+    glyphs: oneOf(stored.glyphs, [true, false], defaults.glyphs),
+    openings: { ...defaults.openings, ...validOpenings(stored.openings) },
+    last: validLast(stored.last),
+  }
+  if (!settings.last) delete settings.last
+  return settings
 }
 
 export function saveSettings(settings: Settings): void {

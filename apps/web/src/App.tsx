@@ -5,7 +5,7 @@ import { GameScreen } from './components/GameScreen'
 import { SemanticScreen } from './components/SemanticScreen'
 import { SetupScreen } from './components/SetupScreen'
 import { UpdateToast } from './components/UpdateToast'
-import { loadSession, saveSession } from './state/sessionStore'
+import { loadSession, newSession, saveSession } from './state/sessionStore'
 import { loadSettings, saveSettings } from './state/settingsStore'
 import type { Session, Settings } from './state/types'
 
@@ -70,6 +70,11 @@ export function App(): JSX.Element {
     setCreated(s)
     go(gameHash(s.id), replace)
   }
+  const again = ({ state }: Session): void => {
+    const { last } = settings
+    const same = last?.language === state.language && last.wordLength === state.wordLength && last.boardCount === state.boardCount
+    open(newSession(state.language, state.wordLength, state.boardCount, same ? last.maxGuesses : undefined, 'auto'), true)
+  }
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
@@ -91,9 +96,9 @@ export function App(): JSX.Element {
         {hash === '#/contexto' ? (
           <SemanticScreen onExit={exit} />
         ) : session ? (
-          <GameScreen key={session.id} session={session} onExit={exit} onImported={(s) => open(s, true)} />
+          <GameScreen key={session.id} session={session} onExit={exit} onImported={(s) => open(s, true)} onAgain={again} />
         ) : (
-          <SetupScreen onOpen={open} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
+          <SetupScreen onOpen={(s) => open(s)} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
         )}
         <UpdateToast />
       </SettingsContext.Provider>

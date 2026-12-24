@@ -16,11 +16,22 @@ export interface Session {
   covered?: Record<number, Record<number, number>>
 }
 
+export interface GameKind {
+  language: Language
+  wordLength: number
+  boardCount: number
+  /** Only if it differs from the usual number. */
+  maxGuesses?: number
+}
+
 export interface Settings {
   uiLang: 'en' | 'ru'
   theme: 'auto' | 'light' | 'dark'
   glyphs: boolean
-  modeOverride: SolveMode
+  /** `<language>-<length>` → the words the user always starts with */
+  openings: Record<string, string[]>
+  /** The kind of game started last. */
+  last?: GameKind
 }
 
 export function configKey(state: GameState): string {

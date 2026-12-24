@@ -61,8 +61,8 @@ it('surfaces progress and error replies for the current id', () => {
   act(() => result.current.requestSuggest(state, 'auto', '/dict/ru-5.txt', '/dict/ru-5.m0.bin', null))
   act(() => FakeWorker.instances[0].emit({ id: 1, type: 'progress', message: 'building-table' }))
   expect(result.current.progress).toBe('building-table')
-  act(() => FakeWorker.instances[0].emit({ id: 1, type: 'error', message: 'boom' }))
-  expect(result.current.error).toBe('boom')
+  act(() => FakeWorker.instances[0].emit({ id: 1, type: 'error', message: 'network' }))
+  expect(result.current.error).toBe('network')
 })
 
 it('clears busy timer on terminal worker crash (regression)', () => {
@@ -74,10 +74,10 @@ it('clears busy timer on terminal worker crash (regression)', () => {
   expect(FakeWorker.instances).toHaveLength(2)
   // Second crash is terminal
   act(() => FakeWorker.instances[1].onerror?.({}))
-  expect(result.current.error).toBe('worker-crashed')
+  expect(result.current.error).toBe('engine')
   // Advance timers past 150ms busy delay
   act(() => vi.advanceTimersByTime(200))
   // busy should still be false (timer was cleared, not set to true by late fire)
   expect(result.current.busy).toBe(false)
-  expect(result.current.error).toBe('worker-crashed')
+  expect(result.current.error).toBe('engine')
 })

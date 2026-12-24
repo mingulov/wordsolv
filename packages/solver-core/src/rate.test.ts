@@ -6,6 +6,7 @@ import openersJson from './openers.json' with { type: 'json' }
 import { buildPatternTable } from './patternTable'
 import { scoreGuess } from './pattern'
 import { rateGuessRow, rateGuesses } from './rate'
+import { suggest } from './solver'
 import { defaultOptions, newGame, type GameState } from './types'
 
 const opts = defaultOptions('lite')
@@ -19,13 +20,22 @@ function withGuess(state: GameState, word: string, patterns: number[]): GameStat
   }
 }
 
+it('never prefers another word to the one the solver recommends', () => {
+  const dict = tiny()
+  const advised = suggest(newGame('en', 3, 1), dict, opts).suggestions[0]
+  expect(advised.source).toBe('endgame')
+  const r = rateGuesses(withGuess(newGame('en', 3, 1), advised.word, [0]), dict, opts)[0]
+  expect(r).toMatchObject({ word: advised.word, bestWord: advised.word, bestFrom: 'endgame', bestScore: null })
+})
+
 it('rates a first guess and names the 1-ply best', () => {
   const dict = tiny()
+  const opts = { ...defaultOptions('lite'), endgameJointLimit: 0 } // no exact search
   const state = withGuess(newGame('en', 3, 1), 'car', [scoreGuess('car', 'bat')])
   const r = rateGuesses(state, dict, opts)
   expect(r).toHaveLength(1)
   expect(r[0].word).toBe('car')
-  expect(r[0].bestIsOpener).toBe(false)
+  expect(r[0].bestFrom).toBe('entropy')
   expect(r[0].bestScore).not.toBeNull()
   expect(r[0].bestScore!).toBeGreaterThanOrEqual(r[0].score - 1e-9) // best is a max over all words
   expect(r[0].candidatesBefore).toBe(3) // fresh board: bat, cat, car (T1)
@@ -39,7 +49,7 @@ it('uses the opener as the row-0 comparison for configured games', () => {
   const answer = dict.words.find((w) => w !== seq[0])!
   const state = withGuess(newGame('ru', 5, 1), 'багет', [scoreGuess('багет', answer)])
   const r = rateGuesses(state, dict, opts)
-  expect(r[0].bestIsOpener).toBe(true)
+  expect(r[0].bestFrom).toBe('opener')
   expect(r[0].bestWord).toBe(seq[0])
   expect(r[0].bestScore).toBeNull()
 })

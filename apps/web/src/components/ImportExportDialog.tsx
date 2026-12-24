@@ -2,9 +2,11 @@ import type { JSX } from 'react'
 import { useState } from 'react'
 import { parseGameFile, serializeGameFile, serializeGameState } from '@wordsolv/solver-core'
 import { useI18n } from '../i18n'
+import { copyText } from '../state/clipboard'
 import { saveFile } from '../state/ownData'
 import type { Session } from '../state/types'
 import type { SolveMode } from '../worker/protocol'
+import { Sheet } from './Sheet'
 
 interface Props {
   session: Session
@@ -35,6 +37,7 @@ export function ImportExportDialog({ session, onClose, onImported }: Props): JSX
   const [importText, setImportText] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [asJson, setAsJson] = useState(false)
+  const [copied, setCopied] = useState(false)
 
   const exported = asJson
     ? serializeGameState(session.state)
@@ -67,34 +70,33 @@ export function ImportExportDialog({ session, onClose, onImported }: Props): JSX
   const download = (): void => saveFile(asJson ? 'wordsolv-game.json' : 'wordsolv-game.txt', exported)
 
   return (
-    <div className="dialog" role="dialog">
-      <div>
-        <h2>{t('dialog.importExport')}</h2>
-        <h3>{t('dialog.export')}</h3>
-        <label className="row">
-          <input type="checkbox" checked={asJson} onChange={(e) => setAsJson(e.target.checked)} />
-          {t('dialog.json')}
-        </label>
-        <textarea data-testid="export-text" readOnly rows={6} style={{ width: '100%' }} value={exported} />
-        <div className="row">
-          <button onClick={() => void navigator.clipboard?.writeText(exported)}>{t('dialog.copy')}</button>
-          <button onClick={download}>{t('dialog.download')}</button>
-        </div>
-        <h3>{t('dialog.import')}</h3>
-        <textarea
-          data-testid="import-text"
-          rows={6}
-          style={{ width: '100%' }}
-          placeholder={t('dialog.importHint')}
-          value={importText}
-          onChange={(e) => setImportText(e.target.value)}
-        />
-        {error && <p className="banner error">{error}</p>}
-        <div className="row">
-          <button data-testid="import-submit" onClick={doImport}>{t('dialog.import')}</button>
-          <button onClick={onClose}>{t('dialog.close')}</button>
-        </div>
+    <Sheet title={t('dialog.importExport')} onClose={onClose}>
+      <h3>{t('dialog.export')}</h3>
+      <label className="check">
+        <input type="checkbox" checked={asJson} onChange={(e) => setAsJson(e.target.checked)} />
+        {t('dialog.json')}
+      </label>
+      <textarea data-testid="export-text" readOnly rows={6} aria-label={t('dialog.export')} value={exported} />
+      <div className="actions">
+        <button className="btn" data-testid="export-copy" onClick={() => void copyText(exported).then(setCopied)}>{t(copied ? 'dialog.copied' : 'dialog.copy')}</button>
+        <button className="btn" onClick={download}>{t('dialog.download')}</button>
       </div>
-    </div>
+      <h3>{t('dialog.import')}</h3>
+      <textarea
+        data-testid="import-text"
+        rows={6}
+        aria-label={t('dialog.import')}
+        placeholder={t('dialog.importHint')}
+        value={importText}
+        onChange={(e) => {
+          setError(null)
+          setImportText(e.target.value)
+        }}
+      />
+      {error && <p className="banner error" role="alert">{error}</p>}
+      <div className="actions">
+        <button className="btn primary" data-testid="import-submit" onClick={doImport}>{t('dialog.import')}</button>
+      </div>
+    </Sheet>
   )
 }
