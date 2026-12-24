@@ -5,10 +5,10 @@
 The app:
 - A new screen for phones held upright: all boards, the advice and the keyboard are visible without scrolling, and colours are
   marked on large tiles.
-- Reads a game from a screenshot, on the device itself. On Android a screenshot can be shared to the installed app.
+- Reads a game from a screenshot, on the device itself, and says so when something looks wrong. On Android a screenshot can be shared to the installed app.
 - Your own opening words with one tap; terka, pilon, sudya («терка», «пилон», «судья») for Russian games with 5 letters.
 - Remembers words that your game refuses and doesn't suggest them again, also in Contexto, and learns answers that were missing
-  in the dictionary. All can be changed under "My words".
+  in the dictionary. All can be changed under "My words", and those of Contexto on its page.
 - The advice says why a word is good, a review shows how good the played words were, and the app points to the colour that is
   probably wrong.
 - Never loses a game: every change is saved at once, several open windows don't overwrite each other, damaged entries are kept.

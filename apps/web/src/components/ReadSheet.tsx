@@ -1,7 +1,7 @@
 import type { JSX } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { normalizeWord } from '@wordsolv/solver-core'
-import { combine, continuesGame, gameOf, isSolved, type ReadResult } from '@wordsolv/screen-reader'
+import { combine, continuesGame, gameOf, shortBoards, type ReadResult } from '@wordsolv/screen-reader'
 import { useI18n } from '../i18n'
 import { gameName } from '../state/gameName'
 import { confirmed } from '../state/gameReducer'
@@ -72,8 +72,7 @@ export function ReadSheet({ pictures, games, onUpdate, onNew, onClose }: Props):
     show({ ...read!, boards: read!.boards.map((rows) => rows.map(swap)) })
   }
 
-  /** Boards with too few rows. That never happens in a game, so something was read wrongly, or cut off. */
-  const short = read ? read.boards.flatMap((rows, b) => (rows.length < read.words.length && !isSolved(rows, read.wordLength) ? [b + 1] : [])) : []
+  const short = read ? shortBoards(read).map((b) => b + 1) : []
   /** The last word may only be typed and not played yet: it has no colours, or not on all boards. */
   const typed = read !== null && read.words.length > 1
     && (short.length > 0 || !read.words.at(-1)!.sure || read.boards.every((rows) => !rows[read.words.length - 1]))
@@ -141,7 +140,7 @@ export function ReadSheet({ pictures, games, onUpdate, onNew, onClose }: Props):
           </div>
           {short.length > 0 && <p className="banner warn" role="alert" data-testid="read-missing">{t('read.missing', { boards: short.join(', ') })}</p>}
           {!read.coloursSure && <p className="banner warn" data-testid="read-colours">{t('read.colours')}</p>}
-          <div className="actions">
+          <div className="actions wrap">
             <button className="btn small" data-testid="read-swap" onClick={swapColours}>{t('read.swap')}</button>
             {typed && <button className="btn small" data-testid="read-drop" onClick={dropLast}>{t('read.drop')}</button>}
             <FileButton className="btn small" testId="read-add" onFiles={(p) => void add(p)}>{t('read.add')}</FileButton>

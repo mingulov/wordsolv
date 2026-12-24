@@ -1,5 +1,5 @@
 export { combine } from './combine'
 export { loadLetters, type Letters, type PackedLetters } from './letters'
-export { isSolved, readScreenshot, type Lexicon, type ReadResult, type ReadWord } from './read'
-export { continuesGame, gameOf, type ReadGame } from './game'
+export { readScreenshot, type Lexicon, type ReadResult, type ReadWord } from './read'
+export { shortBoards, continuesGame, gameOf, type ReadGame } from './game'
 export type { Raster } from './tiles'

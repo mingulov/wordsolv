@@ -37,7 +37,7 @@ Consumed as raw TypeScript (`"main": "src/index.ts"`) — there is no compile st
 
 Core data model:
 - **Pattern** (`pattern.ts`) — one guess's colors packed base-3 into a number, digit `i` = position `i`, `GRAY=0 YELLOW=1 GREEN=2`. `allGreen(len) = 3**len - 1` is how "solved" is detected everywhere.
-- **Dictionary** (`dictionary.ts`) — one flat `words` array with **T1** (frequency-ranked answer-priority words) first and **T2** (the rest, alphabetical) after; `t1Count` is the boundary. `boardView` filters T1 only and *transparently widens* to T1+T2 when T1 has no survivors. `answerWeight(index, t1Count)` is the frequency prior driving entropy weighting (T2 gets a flat 0.05 discount). Asset format is a one-line header + one word per line (`parseDictAsset`/`serializeDict`). `withOwnWords` makes the dictionary of one user: `refused` words are never suggested, and own answers are appended at the very end (`ownCount`), so indexes, `t1Count` and `dictHash` stay valid for the book.
+- **Dictionary** (`dictionary.ts`) — one flat `words` array with **T1** (frequency-ranked answer-priority words) first and **T2** (the rest, alphabetical) after; `t1Count` is the boundary. `boardView` filters T1 only and *transparently widens* to T1+T2 when T1 has no survivors. `answerWeight(index, t1Count)` is the frequency prior driving entropy weighting (T2 gets a flat 0.05 discount). Asset format is a one-line header + one word per line (`parseDictAsset`/`serializeDict`). `withOwnWords` makes the dictionary of one user: `refused` words are never suggested and never count as possible answers, and own answers are appended at the very end (`ownCount`), so indexes, `t1Count` and `dictHash` stay valid for the book.
 - **GameState** (`types.ts`) — `guesses: string[]` shared across boards, plus per-board `feedback: Pattern[]` that must stay exactly the same length as `guesses`. `parseGameState` enforces that invariant; several call sites assume it. Optional: `hard` (one board; `allowedIn` in `filter.ts` limits the words) and `open` (boards that open one after another: the feedback of closed boards is unknown and stored as 0, so advice must always get `openPart(state)`).
 
 `suggest()` (`solver.ts`) picks a guess in three phases, in order:
@@ -77,7 +77,7 @@ Reads a screenshot of a Wordle-like game: pixels in, words and colours out. Pure
 expected place), `letters.ts` recognises single letters with a tiny network per alphabet (`letters/*.json`, 14 KB each),
 `read.ts` adds up the evidence for a word over all boards and picks it from the dictionary, `colours.ts` decides what the
 colours mean, `combine.ts` joins several pictures, `game.ts` turns the result into a `GameState`. Whatever is not certain
-must be marked (`sure`, `coloursSure`): a wrong tile that the user is not told about is the worst outcome.
+must be marked (`sure`, `coloursSure`, `shortBoards`): a wrong tile that the user is not told about is the worst outcome.
 After any change run `npx tsx tools/check.ts` with a new seed (see `tools/README.md`); the pictures in `test/pictures` are
 generated, never real screenshots.
 
@@ -89,6 +89,8 @@ The game screen is built for a phone held upright and never scrolls: boards on t
 
 Icons and the link preview are drawn by `node scripts/make-icons.mjs` from `public/favicon.svg`. The manifest `id` identifies installed apps and must never change.
 
+The button that installs a new release is part of the app, so a release that crashes would block its own replacement. That's why `index.html` (nothing starts) and `CrashPage` (crash later) activate a waiting release themselves; `pages.spec.ts` tests both.
+
 Solving runs in Web Workers (`src/worker/`, protocol in `protocol.ts`). Every request has an increasing `id`; the worker works only on the newest one and looks for a newer one between its steps. It answers twice: `result` (the advice) and then `details` (ratings of the played words, repairs), so the advice never waits. It keeps dictionaries and ratings between requests; `useSolver` restarts it once after a crash and repeats the last request.
 
 Data files: all dictionaries and books are copied to `public/dict`. The service worker precaches the dictionaries for 4 to 8 letters and the books for 5, so these games work offline after one visit; the rest is kept once it was used (cache `first-moves`). The Contexto files (28 MB) are imported from semantic-core with `?url` (`state/semanticAssets.ts`), so their names contain a content hash; `semantic.worker.ts` downloads them with progress and keeps them itself in the cache `semantic-vectors`, because the service worker doesn't control the first visit.
@@ -97,11 +99,14 @@ Data files: all dictionaries and books are copied to `public/dict`. The service 
 - A new word counts as `uncoloured`. Until the user confirms its colours, no advice is requested and no other word can be entered.
 - A practice game (`Session.answers`) gets its colours from the reducer, and nothing can be edited. `quiet` keeps the advice and the number of words that fit hidden until the user asks.
 - With `state.open`, the next board opens when all open ones are solved, and then all words get their colours on it (`opening`).
-- Once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. The user's own colours for those rows stay in `covered` and return if the solve row changes; rows played after the solve never had any, so they are flagged in `recheck`.
+- Once a board's row is all-green (its *solve row*), **every later row on that board is derived** — recomputed via `scoreGuess` against the solved word and locked against editing. The user's own colours for those rows stay in `covered` and return if the solve row changes; rows confirmed after the solve never had any, so they are flagged in `recheck`.
+- `confirmed(session)` is the game without words and boards that still wait for colours. Use it for everything that leaves the screen (text, links, comparison with a picture): those rows are stored as gray. `ready(session)` puts a loaded game into order.
 
 Screenshots arrive by file, paste or Android's share menu (`public/sw-extra.js` is part of the service worker), are read in `reader.worker.ts` (one worker per picture, so its memory is returned) and are always shown in `ReadSheet` before anything changes.
 
 Saved data (`state/storage.ts`, `sessionStore.ts`, `semanticSession.ts`) outlives every version of the app, so keep it readable by older and newer ones: new `Session` fields are optional, unknown or newer entries stay untouched, and the storage keys, `storageVersion 1`, `schemaVersion 1` and the cache names never change. `useAutosave` saves every change at once and takes over what another window saved instead of overwriting it.
+
+Several windows share the settings, too: `update` in `App.tsx` changes what is stored now, not what this window once read, and keeps objects that did not change, because a new `refused` or `learned` list starts new advice.
 
 What the user's games taught us is in the settings (`refused`, `learned`, `contextoRefused`) and goes to the workers with every request. `GameScreen` looks at each word once per visit (`seen`), so a word that the user removed from "My words" does not come back.
 

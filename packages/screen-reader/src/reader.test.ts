@@ -1,7 +1,7 @@
 import { newGame, scoreGuess, stringToPattern, type GameState } from '@wordsolv/solver-core'
 import { describe, expect, it } from 'vitest'
 import { hueOf, meaningsOf } from './colours'
-import { combine, continuesGame, gameOf, type ReadResult } from '.'
+import { combine, continuesGame, gameOf, shortBoards, type ReadResult } from '.'
 
 const rgb = (hex: string): { r: number; g: number; b: number } => ({ r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4), 16) })
 const WORDS = ['терка', 'пилон', 'судья', 'лампа']
@@ -68,6 +68,8 @@ describe('the game in a picture', () => {
     const result = read(['ветер', 'книга'])
     result.boards[1].length = 2
     expect(gameOf(result).missing).toEqual({ 1: [2, 3] })
+    expect(shortBoards(result)).toEqual([1])
+    expect(shortBoards(read(['пилон', 'книга']))).toEqual([]) // a solved board has fewer rows
     expect(gameOf(result).state.boards[1].feedback).toHaveLength(4)
   })
   it('never has more words than allowed', () => {
