@@ -1,19 +1,15 @@
+import { read, remove, storedKeys } from './storage'
+
 /** Everything this app keeps on the device. Other projects share the same web origin, so never touch anything else. */
 const OWN_KEY = /^wordsolv[:.]/
 const OWN_CACHES = ['dict-assets', 'move1-books', 'first-moves', 'semantic-vectors', 'semantic-meta', 'shared-pictures']
 
 export function ownData(): Record<string, string> {
-  const data: Record<string, string> = {}
-  try {
-    for (const key of Object.keys(localStorage)) if (OWN_KEY.test(key)) data[key] = localStorage.getItem(key) ?? ''
-  } catch {
-    /* storage is blocked: nothing is stored */
-  }
-  return data
+  return Object.fromEntries(storedKeys().filter((key) => OWN_KEY.test(key)).map((key) => [key, read(key) ?? '']))
 }
 
 export async function deleteOwnData(): Promise<void> {
-  for (const key of Object.keys(ownData())) localStorage.removeItem(key)
+  for (const key of Object.keys(ownData())) remove(key)
   try {
     const scope = new URL(import.meta.env.BASE_URL, location.href).href
     const names = (await caches.keys()).filter((n) => OWN_CACHES.includes(n) || n.endsWith(`-${scope}`))

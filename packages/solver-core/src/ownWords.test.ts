@@ -35,13 +35,19 @@ describe('what the game of this user taught us', () => {
     expect(rateGuesses(state, dict, defaultOptions())[0].bestWord).not.toBe('терка')
   })
 
-  it('a refused word is no possible answer, unless nothing else fits', () => {
-    const words = ['терка']
-    const { feedback } = played(['лимон'], words).boards[0]
-    const fits = boardView(ru5, words, feedback).candidates
-    expect(fits).toContain('лимон')
-    expect(boardView(withOwnWords(ru5, ['лимон'], []), words, feedback).candidates).toEqual(fits.filter((w) => w !== 'лимон'))
-    expect(boardView(withOwnWords(ru5, fits, []), words, feedback).candidates).toContain('лимон')
+  it('a refused word is no possible answer, not even when only rare words are left', () => {
+    const words = ['терка', 'пилон', 'судья']
+    const state = played(['палец'], words)
+    const { feedback } = state.boards[0]
+    expect(boardView(ru5, words, feedback)).toEqual({ candidates: ['палец'], tier: 1 })
+    const dict = withOwnWords(ru5, ['палец'], [])
+    const rare = boardView(dict, words, feedback)
+    expect(rare.tier).toBe(2)
+    expect(rare.candidates).toContain('палех')
+    expect(rare.candidates).not.toContain('палец')
+    expect(suggest(state, dict).suggestions.map((s) => s.word)).not.toContain('палец')
+    // If no other word fits, then the answer is a word that we don't know.
+    expect(boardView(withOwnWords(ru5, ['палец', ...rare.candidates], []), words, feedback).candidates).toEqual([])
   })
 
   it('a word that was an answer once can be one again', () => {

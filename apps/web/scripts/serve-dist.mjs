@@ -2,6 +2,7 @@
 // (`vite preview` answers a missing file with index.html and status 200, which hides broken links.)
 // POST /__redeploy makes sw.js differ by a comment, as every new deployment does.
 // POST /__redeploy?broken deploys a release whose script is missing, so that the app cannot start.
+// POST /__redeploy?crash deploys a release that only shows the crash page.
 // POST /__redeploy?moved deploys docs/moved, the page for the old address after a move.
 // Usage: node scripts/serve-dist.mjs <base> <port> [dist-dir]
 import { readFile } from 'node:fs/promises'
@@ -17,11 +18,12 @@ const TYPES = {
   '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.gz': 'application/gzip',
 }
 const movedPage = fileURLToPath(new URL('../../../docs/moved/', import.meta.url))
-let deploys = 0, broken = false, moved = false
+let deploys = 0, broken = false, crash = false, moved = false
 createServer(async (req, res) => {
   const url = new URL(req.url, 'http://localhost'), path = decodeURIComponent(url.pathname)
   if (req.method === 'POST' && path === '/__redeploy') {
     broken = url.searchParams.has('broken')
+    crash = url.searchParams.has('crash')
     moved = url.searchParams.has('moved')
     return void res.end(String(++deploys))
   }
@@ -32,8 +34,10 @@ createServer(async (req, res) => {
   res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream', 'cache-control': 'max-age=600' })
   if (path === `${base}sw.js` && deploys > 0 && !moved) {
     // The revision decides whether the service worker fetches index.html again.
-    const text = body.toString().replace(/(index\.html["'`],revision:["'`])/, broken ? '$1broken' : '$1')
+    const text = body.toString().replace(/(index\.html["'`],revision:["'`])/, broken ? '$1broken' : crash ? '$1crash' : '$1')
     return void res.end(`${text}\n// deploy ${deploys}`)
   }
-  res.end(broken && extname(file) === '.html' ? body.toString().replace(/assets\/index-/, 'assets/missing-') : body)
+  if (extname(file) === '.html' && broken) return void res.end(body.toString().replace(/assets\/index-/, 'assets/missing-'))
+  if (extname(file) === '.html' && crash) return void res.end(body.toString().replace('<head>', '<head><script>Object.defineProperty(document.documentElement, "lang", { set() { throw new Error("crash") } })</script>'))
+  res.end(body)
 }).listen(Number(port), () => console.log(`serving ${app} at http://localhost:${port}${base}`))

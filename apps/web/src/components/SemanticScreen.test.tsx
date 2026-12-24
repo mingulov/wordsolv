@@ -52,6 +52,26 @@ describe('SemanticScreen', () => {
     expect(solver.refused).toEqual(['мох'])
   })
 
+  it('takes the refused words of a paste back with it, and shows those of earlier games', () => {
+    view()
+    fireEvent.click(screen.getByTestId('semantic-paste-open'))
+    fireEvent.change(screen.getByTestId('semantic-paste-text'), { target: { value: 'снег 12\nмох не найдено' } })
+    fireEvent.click(screen.getByTestId('semantic-paste-apply'))
+    expect(solver.refused).toEqual(['мох'])
+    expect(screen.queryByTestId('earlier-refused')).toBeNull() // it is in the list of this game
+    fireEvent.click(screen.getByTestId('notice-action'))
+    expect(solver.refused).toEqual([])
+
+    fireEvent.change(screen.getByTestId('semantic-word'), { target: { value: 'трава' } })
+    fireEvent.click(screen.getByTestId('semantic-notfound'))
+    fireEvent.click(screen.getByTestId('semantic-new'))
+    fireEvent.click(screen.getByTestId('semantic-new'))
+    expect(screen.getByTestId('earlier-refused').textContent).toContain('трава')
+    fireEvent.click(screen.getByTestId('forget-трава'))
+    expect(solver.refused).toEqual([])
+    expect(screen.queryByTestId('earlier-refused')).toBeNull()
+  })
+
   it('tells when the numbers no longer fit our model, and when nothing can be kept', () => {
     solver.result = { regime: 'exploit', bestRank: 1, unvectorised: [], suggestions: [], agreement: 0.7 }
     const { unmount } = view()

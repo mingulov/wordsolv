@@ -32,8 +32,8 @@ function validLast(value: unknown): Settings['last'] {
   return ok && (maxGuesses === undefined || inRange(maxGuesses, 1, 50)) ? (value as unknown as Settings['last']) : undefined
 }
 
-export function loadSettings(raw = read(KEY)): Settings {
-  const defaults = defaultSettings()
+/** `defaults`: for everything that is missing or damaged. */
+export function loadSettings(raw = read(KEY), defaults = defaultSettings()): Settings {
   let stored: unknown = null
   try {
     stored = JSON.parse(raw ?? 'null')
@@ -62,7 +62,12 @@ export function saveSettings(settings: Settings): void {
   write(KEY, JSON.stringify(settings))
 }
 
-/** Settings from a downloaded file. */
+/** Settings from a downloaded file. Words that this device has learned since then stay. */
 export function restoreSettings(raw: string): void {
-  saveSettings(loadSettings(raw))
+  const mine = loadSettings()
+  const theirs = loadSettings(raw, mine)
+  const all = (a: string[] = [], b: string[] = []): string[] => [...new Set([...a, ...b])]
+  const both = (list: 'refused' | 'learned'): Settings['openings'] =>
+    Object.fromEntries(Object.keys({ ...mine[list], ...theirs[list] }).map((key) => [key, all(mine[list][key], theirs[list][key])]))
+  saveSettings({ ...theirs, refused: both('refused'), learned: both('learned'), contextoRefused: all(mine.contextoRefused, theirs.contextoRefused) })
 }

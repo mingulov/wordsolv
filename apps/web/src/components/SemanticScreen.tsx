@@ -55,7 +55,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   /** Change the game and offer to take the change back. */
   const change = (next: SemanticState, text: string): void => {
     setSession(next)
-    setNotice({ text, action: { label: t('notice.undo'), run: () => setSession(session) } })
+    setNotice({ text, action: { label: t('notice.undo'), run: () => { setSession(session); update({ contextoRefused }) } } })
   }
 
   const isKnown = (w: string): boolean =>
@@ -80,8 +80,9 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
     setWord('')
     setRank('')
     remember(next)
-    if (isKnown(w)) change(next, t('semantic.corrected', { word: w }))
-    else setSession(next)
+    if (isKnown(w)) return change(next, t('semantic.corrected', { word: w }))
+    setSession(next)
+    setNotice(null) // its Undo would take this word away, too
   }
 
   const addGuess = (): void => {
@@ -142,6 +143,8 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   const sortedGuesses = [...session.observations].sort(
     (a, b) => a.feedback.rank - b.feedback.rank,
   )
+  /** Refused in earlier games. */
+  const earlier = contextoRefused.filter((w) => !session.rejected.includes(w))
   const unvectorised = new Set(result?.unvectorised ?? [])
   const solved = result?.bestRank === 1
   const exported = serializeState(session)
@@ -265,6 +268,24 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
             </li>
           ))}
         </ul>
+        {earlier.length > 0 && (
+          <details data-testid="earlier-refused">
+            <summary>{t('semantic.earlier', { n: earlier.length })}</summary>
+            <ul className="chips rejected">
+              {earlier.map((w) => (
+                <li key={w}>
+                  {w}{' '}
+                  <button
+                    className="ico remove" data-testid={`forget-${w}`} aria-label={t('semantic.forget', { word: w })}
+                    onClick={() => update({ contextoRefused: contextoRefused.filter((r) => r !== w) })}
+                  >
+                    <Icon name="close" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
         <div className="actions">
           <button className="btn" data-testid="semantic-paste-open" onClick={() => setDialog('paste')}>{t('semantic.paste')}</button>
           {sortedGuesses.length > 0 && <button className="btn" data-testid="semantic-copy" onClick={copy}>{t('dialog.copy')}</button>}

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { makeDictionary, parseDictAsset } from './dictionary'
 import openers from './openers.json' with { type: 'json' }
 import { scoreGuess } from './pattern'
+import { rateGuesses } from './rate'
 import { suggest } from './solver'
 import { defaultOptions, newGame } from './types'
 
@@ -127,4 +128,17 @@ describe('last guesses', () => {
     const first = suggest(state, dict).suggestions[0].word
     expect(['gold', 'milk']).toContain(first)
   })
+})
+
+it('a lost game still tells which words fit, and how good the played ones were', () => {
+  const ru5 = parseDictAsset(readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', 'ru-5.txt'), 'utf8'))
+  for (const answers of [['лимон'], ['лампа', 'сосна', 'ветер', 'книга']]) {
+    const g = newGame('ru', 5, answers.length)
+    for (const w of ['терка', 'пилон', 'судья', 'весна', 'повар', 'ветка', 'город', 'рыбак', 'школа'].slice(0, g.maxGuesses)) {
+      g.guesses.push(w)
+      g.boards.forEach((b, i) => b.feedback.push(scoreGuess(w, answers[i])))
+    }
+    suggest(g, ru5).boards.forEach((b, i) => expect(b.candidates).toContain(answers[i]))
+    expect(rateGuesses(g, ru5, defaultOptions())).toHaveLength(g.maxGuesses)
+  }
 })

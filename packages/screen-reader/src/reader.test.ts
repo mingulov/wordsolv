@@ -1,7 +1,7 @@
 import { newGame, scoreGuess, stringToPattern, type GameState } from '@wordsolv/solver-core'
 import { describe, expect, it } from 'vitest'
 import { hueOf, meaningsOf } from './colours'
-import { combine, continuesGame, gameOf, type ReadResult } from '.'
+import { combine, continuesGame, gameOf, shortBoards, type ReadResult } from '.'
 
 const rgb = (hex: string): { r: number; g: number; b: number } => ({ r: parseInt(hex.slice(0, 2), 16), g: parseInt(hex.slice(2, 4), 16), b: parseInt(hex.slice(4), 16) })
 const WORDS = ['терка', 'пилон', 'судья', 'лампа']
@@ -37,6 +37,18 @@ describe('combine', () => {
     const blurred = read(['ветер'], WORDS.slice(0, 2), { words: [{ word: 'терка', sure: true }, { word: 'питон', sure: false }] })
     expect(combine([blurred, read(['книга'])])?.words.map((w) => w.word)).toEqual(WORDS)
   })
+  it('does not take boards for the same one because of a single equal row', () => {
+    const all = ['ветер', 'книга', 'город', 'слива', 'школа', 'песок', 'рыбак', 'лодка']
+    const one = (answers: string[]): ReadResult => read(answers, ['терка'])
+    all[4] = all[3] // the first word has the same colours on boards 4 and 5
+    expect(combine([one(all.slice(0, 4)), one(all.slice(4))])?.boards).toHaveLength(8)
+    expect(combine([one(all.slice(0, 6)), one(all.slice(4))])?.boards).toHaveLength(8)
+  })
+  it('knows the same boards one word later', () => {
+    const four = ['ветер', 'книга', 'город', 'пилон']
+    for (const pair of [[WORDS.slice(0, 1), WORDS.slice(0, 2)], [WORDS, WORDS.slice(0, 3)]])
+      expect(combine(pair.map((words) => read(four, words)))?.boards).toEqual(read(four, pair[0].length > pair[1].length ? pair[0] : pair[1]).boards)
+  })
   it('refuses pictures of different games', () => {
     expect(combine([read(['ветер']), read(['книга'], ['терка', 'пилон', 'весна'])])).toBeNull()
     expect(combine([read(['ветер']), read(['книга'], WORDS, { language: 'en' })])).toBeNull()
@@ -56,6 +68,8 @@ describe('the game in a picture', () => {
     const result = read(['ветер', 'книга'])
     result.boards[1].length = 2
     expect(gameOf(result).missing).toEqual({ 1: [2, 3] })
+    expect(shortBoards(result)).toEqual([1])
+    expect(shortBoards(read(['пилон', 'книга']))).toEqual([]) // a solved board has fewer rows
     expect(gameOf(result).state.boards[1].feedback).toHaveLength(4)
   })
   it('never has more words than allowed', () => {

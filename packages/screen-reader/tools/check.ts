@@ -3,7 +3,7 @@ import { mkdirSync, writeFileSync } from 'node:fs'
 import { chromium } from '@playwright/test'
 import { mulberry32, patternToString } from '@wordsolv/solver-core'
 import { readCommand, whole } from '../../solver-core/bin/cli'
-import { readScreenshot } from '../src'
+import { readScreenshot, shortBoards } from '../src'
 import { lexiconsFor } from '../test/lexicons'
 import { picture } from './pictures'
 
@@ -42,7 +42,7 @@ await Promise.all([0, 1, 2].map(async () => {
     const got = await readScreenshot(img, lexiconsFor)
     times.push(performance.now() - start)
     done++
-    const doubts = got && got.words.filter((w) => !w.sure).map((w) => w.word).join(' ') + (got.coloursSure ? '' : ' colours')
+    const doubts = got && got.words.filter((w) => !w.sure).map((w) => w.word).join(' ') + (got.coloursSure ? '' : ' colours') + (shortBoards(got).length === 0 ? '' : ' rows')
     const shown = got && { language: got.language, words: got.words.map((w) => w.word), boards: got.boards.map((b) => b.map((x) => patternToString(x, got.wordLength))) }
     const ok = JSON.stringify(shown) === JSON.stringify(p.truth)
     if (!ok) wrong.push(`${p.name} jpeg=${p.jpeg} ${width}x${height} score=${got?.score.toFixed(2)} ${!got ? 'NOTHING FOUND' : doubts ? `DOUBTFUL: ${doubts}` : 'NOT NOTICED'}\n   got  ${shown?.words.join(' ')} | ${shown?.boards.map((b) => b.join(' ')).join(' / ')}\n   want ${p.truth.words.join(' ')} | ${p.truth.boards.map((b) => b.join(' ')).join(' / ')}`)

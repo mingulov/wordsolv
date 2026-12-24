@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { scoreGuess } from '@wordsolv/solver-core'
 import type { ReadResult } from '@wordsolv/screen-reader'
 import { beforeEach, expect, it, vi } from 'vitest'
@@ -105,6 +105,43 @@ it('marks rows that a picture did not show', async () => {
   const { onNew } = await show()
   fireEvent.click(screen.getByTestId('read-new'))
   expect((onNew.mock.calls[0][0] as Session).recheck).toEqual({ 1: [1, 2] })
+})
+
+it('says loudly that boards have too few rows, and can drop a word that was only typed', async () => {
+  const reply = read(['gawky', 'fetch']) as { result: ReadResult }
+  reply.result.boards[1].length = 2
+  replies.push(reply)
+  const { onNew } = await show()
+  expect(screen.getByTestId('read-missing').textContent).toContain('2')
+  fireEvent.click(screen.getByTestId('read-drop'))
+  expect(screen.queryByTestId('read-missing')).toBeNull()
+  fireEvent.click(screen.getByTestId('read-new'))
+  const { state, recheck } = onNew.mock.calls[0][0] as Session
+  expect(state.guesses).toEqual(WORDS.slice(0, 2))
+  expect(recheck).toBeUndefined()
+})
+
+it('does not suspect anything in a normal picture', async () => {
+  replies.push(read(['bumpy', 'moist']))
+  await show()
+  expect(screen.queryByTestId('read-missing')).toBeNull()
+  expect(screen.queryByTestId('read-drop')).toBeNull()
+})
+
+it('an update keeps hard mode, and never touches a practice game or boards that open one after another', async () => {
+  const hard = saved(['gawky'], WORDS.slice(0, 2))
+  hard.state.hard = true
+  const practice = saved(['gawky'], WORDS.slice(0, 1), { answers: ['gawky'] })
+  replies.push(read(['gawky']))
+  const { onUpdate } = await show([practice, hard])
+  fireEvent.click(screen.getByTestId('read-update'))
+  expect(onUpdate.mock.calls[0][0]).toMatchObject({ id: hard.id, state: { hard: true, guesses: WORDS } })
+  cleanup()
+  const stepwise = saved(['gawky', 'plumb'], WORDS.slice(0, 1))
+  stepwise.state.open = 1
+  replies.push(read(['gawky', 'plumb']))
+  await show([stepwise])
+  expect(screen.queryByTestId('read-update')).toBeNull()
 })
 
 it('says why a picture cannot be used, and offers another try', async () => {

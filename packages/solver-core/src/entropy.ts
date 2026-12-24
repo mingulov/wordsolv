@@ -171,9 +171,8 @@ export function scoreAllWords(
   const scored: ScoredWord[] = []
   for (let idx = 0; idx < dict.words.length; idx++) {
     const g = dict.words[idx]
-    if (allowed && !allowed(g)) continue
+    if (dict.refused?.has(g) || (allowed && !allowed(g))) continue
     const { score, isCandidateFor } = scoreWordAgainst(g, idx, unsolved, guessesLeft, hLookup)
-    if (dict.refused?.has(g) && isCandidateFor.length === 0) continue
     scored.push({ word: g, idx, score, isCandidateFor })
   }
   scored.sort((a, b) => b.score - a.score || a.idx - b.idx)

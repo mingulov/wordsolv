@@ -7,6 +7,14 @@ export interface ReadGame {
   missing: Record<number, number[]>
 }
 
+/**
+ * Boards that are not solved and still have fewer rows than there are words. That never happens in a game, so something was
+ * read wrongly (parts of one board as several, or a word that is only typed as a row), or the picture is cut off.
+ */
+export function shortBoards({ words, boards, wordLength }: ReadResult): number[] {
+  return boards.flatMap((rows, b) => (rows.length < words.length && !isSolved(rows, wordLength) ? [b] : []))
+}
+
 /** The position in a picture. Rows after a solved one are not in the picture: they follow from the solved word. */
 export function gameOf({ language, wordLength, words, boards }: ReadResult, maxGuesses?: number): ReadGame {
   const guesses = words.map((w) => w.word)

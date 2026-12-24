@@ -104,13 +104,27 @@ export function App(): JSX.Element {
     document.documentElement.lang = settings.uiLang
   }, [settings])
 
-  const update = (patch: Partial<Settings>): void => {
-    setSettings((prev) => {
-      const next = { ...prev, ...patch }
-      saveSettings(next)
-      return next
+  // Another window can change the settings, too. So take what is stored, but keep the old object where nothing changed:
+  // a new one would start new calculations.
+  const refresh = (): void => setSettings((old) => {
+    const next = Object.entries(loadSettings()).map(([key, value]) => {
+      const before = old[key as keyof Settings]
+      return [key, JSON.stringify(before) === JSON.stringify(value) ? before : value]
     })
+    return Object.fromEntries(next) as Settings
+  })
+  const update = (patch: Partial<Settings>): void => {
+    saveSettings({ ...loadSettings(), ...patch })
+    refresh()
   }
+  useEffect(() => {
+    window.addEventListener('storage', refresh)
+    document.addEventListener('visibilitychange', refresh) // a sleeping window may have missed the event
+    return () => {
+      window.removeEventListener('storage', refresh)
+      document.removeEventListener('visibilitychange', refresh)
+    }
+  }, [])
 
   return (
     <I18nProvider lang={settings.uiLang}>

@@ -320,3 +320,44 @@ it('remembers an answer that was missing in the dictionary, once', async () => {
   await answer(solvedBy('rizzz'))
   expect(update).not.toHaveBeenCalled()
 })
+
+it('forgets a learned answer when the board is not solved by it after all', async () => {
+  const update = vi.fn()
+  const session = gameWith(['crane', 'rizzz'])
+  session.state.boards[0].feedback[1] = 242
+  renderGame(session, update, undefined, { learned: { 'en-5': ['rizzz', 'yeets'] } })
+  fireEvent.click(screen.getByTestId('game-undo'))
+  expect(update).toHaveBeenLastCalledWith({ learned: { 'en-5': ['yeets'] } })
+})
+
+it('saves only words with confirmed colours as text', () => {
+  renderGame(gameWith(['crane']))
+  enter('moist')
+  fireEvent.click(screen.getByTestId('game-menu'))
+  fireEvent.click(screen.getByTestId('export-open'))
+  const text = (screen.getByTestId('export-text') as HTMLTextAreaElement).value
+  expect(text).toContain('crane -----')
+  expect(text).not.toContain('moist')
+})
+
+it('practice in hard mode refuses a word that ignores a hint, as real games do', () => {
+  const session: Session = { ...newSession({ language: 'en', wordLength: 5, boardCount: 1, hard: true }), answers: ['crane'] }
+  renderGame(session)
+  enter('crony')
+  enter('moist')
+  expect(screen.queryByTestId('row-0-1')).toBeNull()
+  expect(screen.getByText(en['entry.hard'])).toBeTruthy()
+  for (let i = 0; i < 5; i++) fireEvent.click(screen.getByTestId('kb-erase'))
+  enter('crane')
+  expect(screen.getByTestId('game-banner')).toBeTruthy()
+})
+
+it('in hard mode only the first of my first words is entered: the next one depends on its colours', () => {
+  const session = gameWith([])
+  session.state.hard = true
+  renderGame(session)
+  fireEvent.click(screen.getByTestId('my-openings'))
+  fireEvent.click(screen.getByTestId('colouring-done'))
+  expect(screen.queryByTestId('paint')).toBeNull()
+  expect(screen.queryByTestId('row-0-1')).toBeNull()
+})

@@ -1,6 +1,6 @@
 import { scoreGuess, stringToPattern } from '@wordsolv/solver-core'
 import { expect, it } from 'vitest'
-import { gameReducer, isRowDerived, MAX_GUESSES, rowToColour, solveRowOf, type GameUIState } from './gameReducer'
+import { confirmed, gameReducer, isRowDerived, MAX_GUESSES, ready, rowToColour, solveRowOf, type GameUIState } from './gameReducer'
 import { newSession } from './sessionStore'
 
 /** Enter a word and confirm its colours. */
@@ -200,4 +200,59 @@ it('a practice game knows the colours', () => {
   expect(s.session.state.open).toBe(2)
   s = gameReducer(s, { type: 'undoLastGuess' })
   expect(s.session.state.open).toBe(1)
+})
+
+const solve = (s: GameUIState, board: number, row: number): GameUIState =>
+  [0, 1, 2].reduce((next, pos) => gameReducer(next, { type: 'setTile', board, row, pos, colour: 2 }), s)
+const oneByOne = (boards = 2): GameUIState => ({ session: newSession({ language: 'en', wordLength: 3, boardCount: boards, maxGuesses: 8, oneByOne: true }), undone: [] })
+
+it('words whose colours were never asked for need a check when the board is not solved after all', () => {
+  let s = gameReducer(fresh(), { type: 'commitGuess', words: ['bat', 'cat', 'tab'] })
+  s = solve(s, 0, 0)
+  for (let i = 0; i < 3; i++) s = gameReducer(s, { type: 'finishColouring' })
+  s = tap(s, 0, 0, 0)
+  expect(s.session.recheck).toEqual({ 0: [1, 2] })
+})
+
+it('words that still wait for their colours start gray after a passing all-green row', () => {
+  let s = gameReducer(fresh(), { type: 'commitGuess', words: ['bat', 'cat', 'tab'] })
+  s = tap(solve(s, 0, 0), 0, 0, 0)
+  expect(s.session.state.boards[0].feedback.slice(1)).toEqual([0, 0])
+  expect(s.session.recheck).toBeUndefined()
+  expect(s.session.uncoloured).toBe(3)
+})
+
+it('one after another: Cancel of the remaining words opens the next board', () => {
+  let s = solve(gameReducer(oneByOne(), { type: 'commitGuess', words: ['bat', 'cat'] }), 0, 0)
+  s = gameReducer(gameReducer(s, { type: 'finishColouring' }), { type: 'cancelColouring' })
+  expect(s.session).toMatchObject({ opening: true, uncoloured: 1, state: { open: 2, guesses: ['bat'] } })
+})
+
+it('one after another: Undo goes on asking for the colours of the new board', () => {
+  let s = play(play(oneByOne(), 'bat'), 'cat')
+  s = gameReducer(solve(s, 0, 0), { type: 'finishEditing' }) // an older row was the right word
+  expect(s.session).toMatchObject({ opening: true, uncoloured: 2, state: { open: 2 } })
+  s = gameReducer(s, { type: 'undoLastGuess' })
+  expect(s.session).toMatchObject({ opening: true, uncoloured: 1, state: { open: 2, guesses: ['bat'] } })
+  s = gameReducer(s, { type: 'undoLastGuess' })
+  expect(s.session.state).toMatchObject({ open: 1, guesses: [] })
+  expect(s.session.uncoloured).toBeUndefined()
+})
+
+it('one after another: a game that was left in the middle opens the next board when it is loaded', () => {
+  const s = solve(play(oneByOne(), 'bat'), 0, 0)
+  s.session.state.open = 1 // from a text, or left before the editing was finished
+  delete s.session.opening
+  delete s.session.uncoloured
+  expect(ready(s.session)).toMatchObject({ opening: true, uncoloured: 1, state: { open: 2 } })
+  const other = play(fresh(), 'bat').session
+  expect(ready(other)).toBe(other)
+})
+
+it('knows the part of a game whose colours are confirmed', () => {
+  const s = gameReducer(play(fresh(), 'bat'), { type: 'commitGuess', words: ['cat'] })
+  expect(confirmed(s.session)).toMatchObject({ guesses: ['bat'], boards: [{ feedback: [0] }, { feedback: [0] }] })
+  const opening = gameReducer(solve(gameReducer(oneByOne(), { type: 'commitGuess', words: ['bat'] }), 0, 0), { type: 'finishColouring' })
+  expect(opening.session.opening).toBe(true)
+  expect(confirmed(opening.session)).toMatchObject({ guesses: ['bat'], open: 1, boards: [{ feedback: [26] }, {}] })
 })
