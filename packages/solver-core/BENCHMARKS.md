@@ -87,6 +87,20 @@ not finish is wasted time, so the limit has to be where searches still finish. `
   about a second, at the same point on every computer.
 - `timeBudgetMs` = **1500** is the last safety net for slow devices.
 
+Two more settings were tried on 2026-12-24, with 300 games each (ru 5 letters, 4 boards, seeds 11 and 12). All games were won:
+
+| words tried as the first move of the search | time limit | guesses on average |
+|---|---|---|
+| **20** (in use) | **1500 ms** | **7.203** |
+| 40 | 1500 ms | 7.213 |
+| 60 | 1500 ms | 7.227 |
+| 20 | 500 ms | 7.247 |
+
+None of them was better, so nothing changed.
+
+With one board, the second word was also compared with the best of our ten suggestions, found by playing on to the end for
+every possible answer. The best ones would save 0.006 guesses per game after `терка` and 0.012 after `tears`.
+
 With these limits a move in the middle of the game takes 53 ms instead of 1549, and the strength is the same.
 
 ## Removed because they brought nothing

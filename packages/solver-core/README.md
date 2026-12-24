@@ -23,6 +23,8 @@ suggest(game, dict).suggestions[0]     // { word, score, source, isCandidateFor 
   its saved form. The parser throws on anything inconsistent. Every board has exactly one colour pattern per guess.
 - **`openPart(state)`** — for games whose boards open one after another (`state.open`): the part that advice can be about.
   Give this to `suggest`.
+- **`withOwnWords(dict, refused, answers)`** — the same dictionary for one user: without words that their game refuses, and
+  with answers that we don't have. Refused words come back only when nothing else fits a board.
 - **`scoreGuess(guess, answer) → Pattern`** — the colours of a guess as one number: base 3, digit `i` is position `i`
   (0 gray, 1 yellow, 2 green). `patternToString` and `stringToPattern` convert it.
 - **`rateGuessRow(state, row, dict, opts?, book?)`** — how good a played word was, compared with the best word at that time.
@@ -78,8 +80,13 @@ that a very slow computer can hit the time limit of the endgame search.
 ```bash
 npm run solve -- game.txt --init ru-5x4    # write a new, empty game file
 npm run solve -- game.txt                  # print the advice for the game in this file; "-" reads standard input
-npm run solve -- game.txt --watch          # print it again after every save
+npm run solve -- game.txt --watch          # print it again after every save (--delay 2: once it is quiet for 2 seconds)
+npm run solve -- game.txt --write          # also put the advice at the end of the file
 ```
+
+With `--write --watch` an editor is enough: write a guess, save, and the advice appears in the file, in lines that begin with
+`#>`. The next advice replaces them; everything else in the file stays as it is. `--colorblind` shows orange and blue instead
+of green and yellow. `--ascii` avoids special signs, which old Windows terminals can't show; there it is the default.
 
 All tools explain themselves with `--help` and refuse unknown options and impossible values before they do anything. They
 end with exit code 1 after an error, also when the colours contradict each other.
@@ -105,6 +112,8 @@ boards 4
 - `+` right place, `*` other place, `-` not in the word. Also accepted: `G`/`Y`/`X`, `2`/`1`/`0`, `🟩`/`🟨`/`⬜`/`⬛`.
 - A single `.` instead of the colours: this board was solved before.
 - Everything after `#` is a note. The file has to be UTF-8.
+- For the terminal tool, a file can hold several games with a line of `===` between them. Each one has its own headers. The app
+  loads one game at a time.
 
 `parseGameFile` throws a `GameFileError` with a `code`, a line number and values, from which the app makes a sentence in the
 user's language. New codes need a text `import.<code>` in both files of `apps/web/src/i18n`.

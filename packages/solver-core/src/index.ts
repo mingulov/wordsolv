@@ -24,6 +24,6 @@ export { djb2 } from './random'
 export { playGame, simulateGames, type SimResult, type Suggester } from './simulate'
 export { openerKey, suggest } from './solver'
 export {
-  findContradictions, GameFileError, gameFileTemplate, hasGuessLines, parseGameFile, serializeGameFile, unknownWords,
+  findContradictions, GameFileError, gameFileTemplate, hasGuessLines, parseGameFile, serializeGameFile, splitGames, unknownWords,
   type GameFileProblem, type ParsedGameFile,
 } from './gamefile'

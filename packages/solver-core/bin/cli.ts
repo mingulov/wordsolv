@@ -5,7 +5,7 @@ import { MAX_BOARDS, WORD_LENGTHS, type Language } from '../src/types'
 
 type Options = NonNullable<ParseArgsConfig['options']>
 
-function stop(message: string): never {
+export function stop(message: string): never {
   console.error(`error: ${message}`)
   process.exit(1)
 }

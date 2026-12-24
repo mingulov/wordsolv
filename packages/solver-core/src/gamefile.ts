@@ -86,6 +86,19 @@ export function hasGuessLines(text: string): boolean {
   return false
 }
 
+/**
+ * The games of a file, with a line of `===` between them. Every text begins with empty lines for all that stands above it,
+ * so its line numbers are those of the file.
+ */
+export function splitGames(text: string): string[] {
+  const games = ['']
+  for (const line of text.split('\n')) {
+    if (/^={3,}\s*$/.test(line)) games.push(`${games.at(-1)!.replace(/[^\n]/g, '')}\n`)
+    else games[games.length - 1] += `${line}\n`
+  }
+  return games
+}
+
 export function parseGameFile(text: string): ParsedGameFile {
   let lang: Language | null = null
   let len = 0

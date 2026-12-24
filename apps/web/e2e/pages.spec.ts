@@ -104,6 +104,21 @@ test('a new deployment is offered and installed', async ({ page, request }) => {
   await expect(page.getByTestId('update-now')).toHaveCount(0)
 })
 
+test('docs/moved replaces the installed app and hands over the saved games', async ({ page, request }) => {
+  await openControlled(page)
+  await playOneTurn(page)
+  await request.post('/__redeploy?moved')
+  await page.reload() // still the stored app, which now finds the new service worker
+  await expect(page.getByRole('heading')).toHaveText('Приложение переехало', { timeout: 30_000 })
+  await expect(page.locator('#new')).toHaveAttribute('href', /^https:\/\//)
+  const download = page.waitForEvent('download')
+  await page.locator('#save').click()
+  const data = JSON.parse(readFileSync(await (await download).path(), 'utf8'))
+  expect(data['wordsolv:sessions']).toContain('терка')
+  expect(await page.evaluate(async () => [(await navigator.serviceWorker.getRegistrations()).length, (await caches.keys()).length])).toEqual([0, 0])
+  await request.post('/__redeploy')
+})
+
 test('a release that cannot start is replaced by the next good one after one reload', async ({ page, request }) => {
   await openControlled(page)
   await update(page, request, '/__redeploy?broken')

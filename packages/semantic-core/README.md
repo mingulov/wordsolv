@@ -51,6 +51,11 @@ the same word with the same number twice is no problem. Whatever makes no sense 
 
 A word that the game knows but our model doesn't is listed as such and has no influence on the advice.
 
+`suggest({ refused })` leaves out words that the game refused in earlier games. For a finished game with at least 20 words,
+the result has `agreement`: how well the game's numbers fit our model, from -1 to 1. The five recorded games have 0.63 to 0.96,
+and the same numbers dealt to other words stay below 0.35. If real games stay that low, the site has changed its model, and
+`ru.vec.bin` has to be built from another one.
+
 ## The code
 
 | File | |
