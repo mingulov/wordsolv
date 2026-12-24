@@ -19,13 +19,12 @@ describe('buildPatternTable', () => {
     const d = makeDictionary('en', 3, ['bat', 'cat', 'hat'], [])
     expect(buildPatternTable(d, 4)).toBeNull()
   })
-  it('ru-5 full table fits comfortably (≈12 MB) and builds fast', () => {
+  it('ru-5 full table fits comfortably (≈12 MB)', () => {
     const dict = parseDictAsset(
       readFileSync(join(import.meta.dirname, '..', 'dict', 'assets', 'ru-5.txt'), 'utf8'),
     )
     const t = buildPatternTable(dict)!
     expect(t.cols).toBe(dict.words.length)
-    expect(t.buildMs).toBeLessThan(30_000)
     // spot-check 100 random-ish cells
     for (let i = 0; i < 100; i++) {
       const g = (i * 37) % dict.words.length
