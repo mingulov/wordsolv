@@ -1,11 +1,11 @@
 export { GRAY, YELLOW, GREEN, allGreen, patternToString, scoreGuess, stringToPattern, type Pattern } from './pattern'
-export { filterCandidates, matchesAll } from './filter'
+export { filterCandidates, keepsHints, matchesAll } from './filter'
 export {
   answerWeight, boardView, makeDictionary, normalizeWord, parseDictAsset, serializeDict,
   type Dictionary,
 } from './dictionary'
 export {
-  defaultMaxGuesses, defaultOptions, MAX_BOARDS, newGame, parseGameState, serializeGameState, solvedWordOf, WORD_LENGTHS,
+  defaultMaxGuesses, defaultOptions, MAX_BOARDS, newGame, openPart, parseGameState, serializeGameState, solvedWordOf, WORD_LENGTHS,
   type BoardState, type BoardSummary, type GameState, type Language, type SolveResult,
   type SolverOptions, type Suggestion,
 } from './types'

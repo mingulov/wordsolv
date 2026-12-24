@@ -42,7 +42,7 @@ export class GameFileError extends Error {
 /** The only format so far. Files don't name it; a later one has to begin with `format 2`. */
 const FORMAT = 1
 const HEADERS: Record<string, string> = {
-  lang: 'en or ru', len: '4..8', boards: `1..${MAX_BOARDS}`, max: 'a positive integer', format: 'a number', mode: 'deep or lite',
+  lang: 'en or ru', len: `${WORD_LENGTHS[0]}..${WORD_LENGTHS.at(-1)}`, boards: `1..${MAX_BOARDS}`, max: 'a positive integer', format: 'a number', hard: 'yes or no', open: 'the number of open boards', mode: 'deep or lite',
 }
 const SYMBOLS: Record<string, number> = {
   '+': 2, g: 2, '2': 2, '🟩': 2, '🟧': 2,
@@ -91,9 +91,17 @@ export function parseGameFile(text: string): ParsedGameFile {
   let len = 0
   let boards = 0
   let max: number | undefined
+  let hard = false
+  let open: number | undefined
+  let openLine = 0
   let state: GameState | null = null
   const guessLines: number[] = []
   const warnings: string[] = []
+  const start = (language: Language): GameState => {
+    if (hard && boards > 1) warnings.push('hard mode is only for one board; ignored')
+    if (open && open > boards) throw new GameFileError('value', openLine, { name: 'open', allowed: HEADERS.open, value: open })
+    return { ...newGame(language, len, boards, max, hard), ...(open && { open }) }
+  }
 
   const lines = text.split('\n')
   for (let i = 0; i < lines.length; i++) {
@@ -124,6 +132,13 @@ export function parseGameFile(text: string): ParsedGameFile {
       } else if (name === 'max') {
         need(n >= 1)
         max = n
+      } else if (name === 'hard') {
+        need(value === 'yes' || value === 'no')
+        hard = value === 'yes'
+      } else if (name === 'open') {
+        need(n >= 1)
+        open = n
+        openLine = i + 1
       } else if (name === 'format') {
         need(n >= 1)
         if (n > FORMAT) fail('newer')
@@ -135,7 +150,7 @@ export function parseGameFile(text: string): ParsedGameFile {
 
     if (state === null) {
       if (!lang || !len || !boards) return fail('headers')
-      state = newGame(lang, len, boards, max)
+      state = start(lang)
     }
 
     if (state.guesses.length >= state.maxGuesses) fail('max', { n: state.guesses.length + 1, m: state.maxGuesses })
@@ -143,7 +158,8 @@ export function parseGameFile(text: string): ParsedGameFile {
     const word = normalizeWord(state.language, rawWord)
     if (word === null) return fail('alphabet', { word: rawWord, lang: state.language })
     if (word.length !== state.wordLength) fail('letters', { word: rawWord, n: word.length, m: state.wordLength })
-    if (groups.length !== state.boardCount) fail('groups', { n: groups.length, m: state.boardCount })
+    const shown = state.open ?? state.boardCount
+    if (groups.length !== shown) fail('groups', { n: groups.length, m: shown })
 
     const patterns = groups.map((group, b): Pattern => {
       const board = b + 1
@@ -161,12 +177,12 @@ export function parseGameFile(text: string): ParsedGameFile {
     })
     state.guesses.push(word)
     guessLines.push(i + 1)
-    patterns.forEach((p, b) => state!.boards[b].feedback.push(p))
+    state.boards.forEach((b, i) => b.feedback.push(patterns[i] ?? 0))
   }
 
   if (state === null) {
     if (!lang || !len || !boards) throw new GameFileError('headers', null)
-    state = newGame(lang, len, boards, max)
+    state = start(lang)
   }
   return { state, guessLines, warnings }
 }
@@ -235,11 +251,14 @@ export function serializeGameFile(state: GameState): string {
     `boards ${state.boardCount}`,
   ]
   if (state.maxGuesses !== defaultMaxGuesses(state.boardCount)) lines.push(`max ${state.maxGuesses}`)
+  if (state.hard) lines.push('hard yes')
+  if (state.open) lines.push(`open ${state.open}`)
   lines.push('')
   const done = allGreen(state.wordLength)
-  const solveRow = state.boards.map((b) => b.feedback.indexOf(done))
+  const boards = state.boards.slice(0, state.open)
+  const solveRow = boards.map((b) => b.feedback.indexOf(done))
   for (let g = 0; g < state.guesses.length; g++) {
-    const groups = state.boards.map((b, bi) => {
+    const groups = boards.map((b, bi) => {
       if (solveRow[bi] !== -1 && g > solveRow[bi]) return '.'
       let p = b.feedback[g]
       let out = ''

@@ -20,7 +20,7 @@ it('fills in only the colours on which all remaining words agree', () => {
 })
 
 it('a letter is dead only if no unsolved board has it', () => {
-  const s = newSession('ru', 5, 2, undefined).state
+  const s = newSession({ language: 'ru', wordLength: 5, boardCount: 2 }).state
   s.guesses = ['терка']
   s.boards[0].feedback = [stringToPattern('XXXXX')]
   s.boards[1].feedback = [stringToPattern('XYXXX')]

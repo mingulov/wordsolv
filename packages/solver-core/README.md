@@ -1,6 +1,6 @@
 # @wordsolv/solver-core
 
-The engine behind the app: for any game of the Wordle family (one board or many at once, English or Russian, 4 to 8
+The engine behind the app: for any game of the Wordle family (one board or many at once, English or Russian, 4 to 11
 letters) it says which word to play next. Pure TypeScript without DOM or Node APIs in `src/`, so it runs in Node, a browser
 or a Web Worker. The package has no build step; everything public is exported from `src/index.ts`.
 
@@ -21,6 +21,8 @@ suggest(game, dict).suggestions[0]     // { word, score, source, isCandidateFor 
   possible. `book` (see below) only makes the first move fast.
 - **`newGame(language, wordLength, boardCount, maxGuesses?)`**, **`serializeGameState`**, **`parseGameState`** — a game and
   its saved form. The parser throws on anything inconsistent. Every board has exactly one colour pattern per guess.
+- **`openPart(state)`** — for games whose boards open one after another (`state.open`): the part that advice can be about.
+  Give this to `suggest`.
 - **`scoreGuess(guess, answer) → Pattern`** — the colours of a guess as one number: base 3, digit `i` is position `i`
   (0 gray, 1 yellow, 2 green). `patternToString` and `stringToPattern` convert it.
 - **`rateGuessRow(state, row, dict, opts?, book?)`** — how good a played word was, compared with the best word at that time.
@@ -96,8 +98,9 @@ boards 4
 копал ----- *--+- . *----
 ```
 
-- First the headers: `lang` (`ru` or `en`), `len` (4 to 8), `boards` (1 to 16), and optionally `max` (attempts) and
-  `format`. A file without `format` has format 1; a higher number is refused, because a newer version wrote the file.
+- First the headers: `lang` (`ru` or `en`), `len` (4 to 11), `boards` (1 to 32), and optionally `max` (attempts),
+  `hard yes` (one board: every word has to use all hints), `open` (boards that open one after another: how many are open;
+  the lines below have colours for these only) and `format`. A file without `format` has format 1; a higher number is refused, because a newer version wrote the file.
 - Then one line per guess: the word and the colours for every board, in the order of the boards.
 - `+` right place, `*` other place, `-` not in the word. Also accepted: `G`/`Y`/`X`, `2`/`1`/`0`, `🟩`/`🟨`/`⬜`/`⬛`.
 - A single `.` instead of the colours: this board was solved before.

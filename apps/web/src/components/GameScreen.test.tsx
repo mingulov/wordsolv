@@ -40,12 +40,12 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function renderGame(session: Session, update: (patch: Partial<Settings>) => void = () => {}): { unmount: () => void } {
+function renderGame(session: Session, update: (patch: Partial<Settings>) => void = () => {}, onOpen: (s: Session) => void = () => {}): { unmount: () => void } {
   const settings: Settings = { uiLang: 'en', theme: 'auto', glyphs: false, openings: { 'en-5': ['crane', 'moist'] } }
   return render(
     <SettingsContext.Provider value={{ settings, update }}>
       <I18nProvider lang="en">
-        <GameScreen session={session} onExit={() => {}} onOpen={() => {}} onAgain={() => {}} />
+        <GameScreen session={session} onExit={() => {}} onOpen={onOpen} />
       </I18nProvider>
     </SettingsContext.Provider>,
   )
@@ -53,7 +53,7 @@ function renderGame(session: Session, update: (patch: Partial<Settings>) => void
 
 /** A one-board game with these words, all of them gray. */
 function gameWith(words: string[], maxGuesses = 6): Session {
-  const session = newSession('en', 5, 1, maxGuesses)
+  const session = newSession({ language: 'en', wordLength: 5, boardCount: 1, maxGuesses })
   session.state.guesses = words
   session.state.boards[0].feedback = words.map(() => 0)
   return session
@@ -240,4 +240,29 @@ it('follows changes that another window makes', () => {
   saveSession({ ...gameWith(['crane', 'moist']), id: session.id, updatedAt: session.updatedAt + 1000 })
   act(() => void window.dispatchEvent(new StorageEvent('storage')))
   expect(screen.getByTestId('row-0-1')).toBeTruthy()
+})
+
+it('a practice game marks the colours itself and shows advice only on request', async () => {
+  const session: Session = { ...newSession({ language: 'en', wordLength: 5, boardCount: 1, maxGuesses: 2 }), answers: ['crane'] }
+  renderGame(session)
+  expect(screen.queryByTestId('picture')).toBeNull()
+  enter('trace')
+  expect(screen.queryByTestId('paint')).toBeNull()
+  expect(screen.getByTestId('row-0-0').textContent).toBe('trace')
+  expect(Array.from(screen.getByTestId('row-0-0').children, (c) => c.className)).toEqual(['tile t0', 'tile t2', 'tile t2', 'tile t1', 'tile t2'])
+  await answer({ result: { suggestions: [{ word: 'crane', score: 1, source: 'entropy', isCandidateFor: [0] }], boards: [summary(['crane'])] } })
+  expect(document.body.textContent).not.toContain('crane')
+  fireEvent.click(screen.getByTestId('hint'))
+  expect(screen.getByTestId('suggestion-0').textContent).toContain('crane')
+  enter('grace')
+  expect(screen.getByTestId('game-banner').textContent).toContain('Not found: crane')
+  expect(screen.queryByTestId('add-guess')).toBeNull()
+})
+
+it('advice is asked only for boards that are open', async () => {
+  renderGame(newSession({ language: 'en', wordLength: 5, boardCount: 3, oneByOne: true }))
+  await vi.waitFor(() => expect(posted().at(-1)?.state).toMatchObject({ boardCount: 1, maxGuesses: 7 }))
+  expect(screen.getByTestId('board-1').textContent).toContain('closed')
+  fireEvent.click(screen.getByTestId('board-1'))
+  expect(document.body.textContent).toContain('This board opens when')
 })

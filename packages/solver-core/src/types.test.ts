@@ -55,7 +55,7 @@ describe('parseGameState refuses impossible values', () => {
     expect(parseGameState(JSON.stringify(good))).toEqual(good)
   })
   it.each([
-    ['word length', { wordLength: 0, guesses: [''] }], ['number of boards', { boardCount: 17, boards: Array(17).fill({ feedback: [0] }) }],
+    ['word length', { wordLength: 0, guesses: [''] }], ['number of boards', { boardCount: 33, boards: Array(33).fill({ feedback: [0] }) }],
     ['attempts', { maxGuesses: 'many' }], ['language', { language: 'de' }],
     ['word of another length', { guesses: ['cat'] }], ['word of another alphabet', { guesses: ['терка'] }], ['word that is no text', { guesses: [5] }],
     ['negative colours', { boards: [{ feedback: [-1] }] }], ['half colours', { boards: [{ feedback: [1.5] }] }], ['colours beyond all green', { boards: [{ feedback: [243] }] }],

@@ -14,7 +14,7 @@ function tap(s: GameUIState, board: number, row: number, pos: number, times = 1)
 }
 
 function fresh(boards = 2): GameUIState {
-  return { session: newSession('en', 3, boards, 8), undone: [] }
+  return { session: newSession({ language: 'en', wordLength: 3, boardCount: boards, maxGuesses: 8 }), undone: [] }
 }
 
 it('commitGuess pushes all-gray for open boards and exact scores for solved ones', () => {
@@ -133,4 +133,71 @@ it('several words can be entered at once and are coloured one after another', ()
   expect(cancelled.session.state.guesses).toEqual(['bat'])
   expect(rowToColour(cancelled.session)).toBeNull()
   expect(gameReducer(fresh(), { type: 'commitGuess', words: Array(9).fill('bat') }).session.state.guesses).toEqual([])
+})
+
+const green = (word: string): number => scoreGuess(word, word)
+/** Give the oldest uncoloured row its colours on one board, and confirm it. */
+function colour(s: GameUIState, board: number, answer: string): GameUIState {
+  const row = rowToColour(s.session)!
+  const pattern = scoreGuess(s.session.state.guesses[row], answer)
+  for (let pos = 0; pos < 3; pos++) s = gameReducer(s, { type: 'setTile', board, row, pos, colour: Math.floor(pattern / 3 ** pos) % 3 })
+  return gameReducer(s, { type: 'finishColouring' })
+}
+
+it('boards that open one after another: the next one asks for the colours of all words', () => {
+  let s: GameUIState = { session: newSession({ language: 'en', wordLength: 3, boardCount: 3, oneByOne: true }), undone: [] }
+  const add = (word: string): void => { s = gameReducer(s, { type: 'commitGuess', words: [word] }) }
+  expect(s.session.state).toMatchObject({ open: 1, maxGuesses: 9 })
+  add('bat')
+  s = colour(s, 0, 'cat')
+  expect(s.session.state.open).toBe(1)
+  add('cat')
+  s = colour(s, 0, 'cat')
+  expect(s.session).toMatchObject({ uncoloured: 2, opening: true, state: { open: 2 } })
+  s = colour(s, 1, 'tab')
+  expect(s.session.state.open).toBe(2)
+  s = colour(s, 1, 'tab')
+  expect(s.session.uncoloured).toBeUndefined()
+  expect(s.session.opening).toBeUndefined()
+
+  // Undo while a board opens: the word that opened it goes, and the board closes again.
+  add('tab')
+  s = colour(s, 1, 'tab')
+  expect(s.session).toMatchObject({ uncoloured: 3, state: { open: 3 } })
+  s = gameReducer(s, { type: 'undoLastGuess' })
+  expect(s.session.state).toMatchObject({ open: 2, guesses: ['bat', 'cat'] })
+  expect(s.session.uncoloured).toBeUndefined()
+  expect(s.session.opening).toBeUndefined()
+
+})
+
+it('a board whose word was already played is done at once when it opens', () => {
+  let s: GameUIState = { session: newSession({ language: 'en', wordLength: 3, boardCount: 3, oneByOne: true }), undone: [] }
+  s = gameReducer(s, { type: 'commitGuess', words: ['bat', 'cat'] })
+  s = colour(s, 0, 'cat')
+  s = colour(s, 0, 'cat')
+  s = colour(s, 1, 'bat')
+  expect(s.session).toMatchObject({ uncoloured: 2, opening: true, state: { open: 3 } })
+  expect([0, 1, 2].map((b) => solveRowOf(s.session.state, b))).toEqual([1, 0, -1])
+})
+
+it('passing green while an old row is edited opens nothing before the editing is finished', () => {
+  let s: GameUIState = { session: newSession({ language: 'en', wordLength: 3, boardCount: 2, oneByOne: true }), undone: [] }
+  s = gameReducer(s, { type: 'commitGuess', words: ['bat'] })
+  s = gameReducer(s, { type: 'finishColouring' })
+  for (let pos = 0; pos < 3; pos++) s = tap(s, 0, 0, pos, 2)
+  expect(s.session.state.open).toBe(1)
+  s = gameReducer(s, { type: 'finishEditing' })
+  expect(s.session).toMatchObject({ uncoloured: 1, state: { open: 2 } })
+})
+
+it('a practice game knows the colours', () => {
+  const session = newSession({ language: 'en', wordLength: 3, boardCount: 2, oneByOne: true, practice: true }, ['cat', 'tab'])
+  let s: GameUIState = { session, undone: [] }
+  s = gameReducer(s, { type: 'commitGuess', words: ['cat'] })
+  expect(s.session.state.boards.map((b) => b.feedback[0])).toEqual([green('cat'), scoreGuess('cat', 'tab')])
+  expect(s.session.uncoloured).toBeUndefined()
+  expect(s.session.state.open).toBe(2)
+  s = gameReducer(s, { type: 'undoLastGuess' })
+  expect(s.session.state.open).toBe(1)
 })

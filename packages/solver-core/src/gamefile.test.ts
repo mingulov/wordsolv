@@ -17,8 +17,8 @@ describe('parseGameFile: headers', () => {
   })
   it('rejects out-of-range and malformed headers with line numbers', () => {
     expect(() => parseGameFile('lang de\n')).toThrow(/line 1: lang/)
-    expect(() => parseGameFile('lang en\nlen 9\n')).toThrow(/line 2: len/)
-    expect(() => parseGameFile('lang en\nlen 5\nboards 17\n')).toThrow(/line 3: boards/)
+    expect(() => parseGameFile('lang en\nlen 12\n')).toThrow(/line 2: len/)
+    expect(() => parseGameFile('lang en\nlen 5\nboards 33\n')).toThrow(/line 3: boards/)
     expect(() => parseGameFile('lang en\nlen 5\nboards 1\nmode fast\n')).toThrow(/line 4: mode/)
     expect(() => parseGameFile('lang en\nlen 5\nboards 1\nmax 0\n')).toThrow(/line 4: max/)
     expect(() => parseGameFile('lang\n')).toThrow(/line 1/)

@@ -11,7 +11,7 @@ import { scoreGuess } from './pattern'
 import { djb2, mulberry32 } from './random'
 import { rateGuessRow, rateGuesses } from './rate'
 import { suggest } from './solver'
-import { defaultOptions, newGame } from './types'
+import { defaultOptions, newGame, WORD_LENGTHS } from './types'
 
 const d = makeDictionary('en', 3, ['bat', 'cat', 'hat'], ['bch'])
 
@@ -272,7 +272,7 @@ describe('move-0 assets', () => {
   // would leave every committed .m0.bin silently stale, and only ru-4 is checked by value
   // above. Parse + sample every config instead. Cheap: one dictionary parse
   // plus six `entropyOf` calls over T1 per config.
-  const move0Configs = ['ru', 'en'].flatMap((lang) => [4, 5, 6, 7, 8].map((len) => `${lang}-${len}`))
+  const move0Configs = ['ru', 'en'].flatMap((lang) => WORD_LENGTHS.map((len) => `${lang}-${len}`))
 
   for (const cfg of move0Configs) {
     it(`${cfg}: parses, and sampled values match a live entropyOf`, () => {

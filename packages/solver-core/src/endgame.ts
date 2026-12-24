@@ -20,12 +20,14 @@ class Timeout extends Error {}
 /**
  * Exact expected-value search over the joint endgame. It maximizes the chance to solve every board. With more boards
  * than guesses left that chance is zero (their answers differ), so then it maximizes the expected number of solved boards.
+ * `allowed` is the rule of hard mode for the next word. After that only possible answers are tried, which always keep it.
  */
 export function endgameSearch(
   boardCands: string[][],
   guessesLeft: number,
   dict: Dictionary,
   opts: SolverOptions,
+  allowed: ((word: string) => boolean) | null = null,
 ): EndgameResult | null {
   const deadline = performance.now() + opts.timeBudgetMs
   let clock = 0
@@ -36,7 +38,7 @@ export function endgameSearch(
   // Guess pool: all remaining candidates + top entropy probes (computed once at root).
   const candidateUnion = [...new Set(boardCands.flat())]
   const weights = weightsFor(candidateUnion, dict)
-  const probes = dict.words
+  const probes = (allowed ? dict.words.filter(allowed) : dict.words)
     .map((w, i) => ({ w, i, h: entropyOf(w, candidateUnion, weights) }))
     .sort((a, b) => b.h - a.h || a.i - b.i)
     .slice(0, ROOT_PROBES)
@@ -68,9 +70,9 @@ export function endgameSearch(
     return v
   }
 
-  function bestGuess(boards: string[][], left: number): EndgameResult {
+  function bestGuess(boards: string[][], left: number, words = allowed ? boards[0] : pool): EndgameResult {
     let best: EndgameResult = { word: '', winProb: -1, expGuesses: Infinity }
-    for (const g of pool) {
+    for (const g of words) {
       tick()
       // Partition every board by pattern.
       const parts = boards.map((cands) => {
@@ -111,7 +113,7 @@ export function endgameSearch(
   try {
     const boards = boardCands.filter((b) => b.length > 0)
     if (boards.length === 0) return null
-    const best = bestGuess(boards, guessesLeft)
+    const best = bestGuess(boards, guessesLeft, pool)
     return lost ? { ...best, winProb: 0 } : best
   } catch (e) {
     if (e instanceof Timeout) return null

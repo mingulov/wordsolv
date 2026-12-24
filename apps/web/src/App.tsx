@@ -5,8 +5,10 @@ import { GameScreen } from './components/GameScreen'
 import { SemanticScreen } from './components/SemanticScreen'
 import { SetupScreen } from './components/SetupScreen'
 import { UpdateToast } from './components/UpdateToast'
+import { importText } from './state/importText'
+import { gameInLink } from './state/link'
 import { takeSharedPictures } from './state/pictures'
-import { loadSession, newSession, saveSession } from './state/sessionStore'
+import { loadSession, saveSession } from './state/sessionStore'
 import { loadSettings, saveSettings } from './state/settingsStore'
 import { keepStorage } from './state/storage'
 import type { Session, Settings } from './state/types'
@@ -80,11 +82,21 @@ export function App(): JSX.Element {
     setCreated(s)
     go(gameHash(s.id), replace)
   }
-  const again = ({ state }: Session): void => {
-    const { last } = settings
-    const same = last?.language === state.language && last.wordLength === state.wordLength && last.boardCount === state.boardCount
-    open(newSession(state.language, state.wordLength, state.boardCount, same ? last.maxGuesses : undefined), true)
-  }
+  /** A link with a game in it was damaged, for example cut off by a messenger. */
+  const [badLink, setBadLink] = useState(false)
+  useEffect(() => {
+    const text = gameInLink(hash)
+    if (text === null) return
+    try {
+      // Only games as text: the other things that `importText` reads would change settings and other games.
+      const result = text.trimStart().startsWith('{') ? null : importText(text)
+      if (result && 'session' in result) return open(result.session, true)
+    } catch {
+      /* not a game */
+    }
+    setBadLink(true)
+    go(listUrl(), true)
+  }, [hash])
 
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme
@@ -106,9 +118,9 @@ export function App(): JSX.Element {
         {hash === '#/contexto' ? (
           <SemanticScreen onExit={exit} />
         ) : session ? (
-          <GameScreen key={session.id} session={session} onExit={exit} onOpen={(s) => open(s, true)} onAgain={again} />
+          <GameScreen key={session.id} session={session} onExit={exit} onOpen={(s) => open(s, true)} />
         ) : (
-          <SetupScreen shared={shared} onOpen={(s) => { setShared(null); open(s) }} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
+          <SetupScreen shared={shared} badLink={badLink} onOpen={(s) => { setShared(null); setBadLink(false); open(s) }} onResume={(id) => go(gameHash(id))} onOpenSemantic={() => go('#/contexto')} />
         )}
         <UpdateToast />
       </SettingsContext.Provider>

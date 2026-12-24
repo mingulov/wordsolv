@@ -17,7 +17,7 @@ this page.
   Scrabble-adjacent word list this file reproduces verbatim (one word per
   line).
 - What we derive: base vocabulary (valid-word universe) for English, all
-  lengths. Filtered to lengths 4-8, normalized (lowercased, `[a-z]+` only).
+  lengths. Filtered to lengths 4-11, normalized (lowercased, `[a-z]+` only).
 
 ## 2. FrequencyWords — English (en_50k)
 
@@ -61,7 +61,7 @@ this page.
   ...
   ```
 - What we derive: base vocabulary (valid-word universe) for Russian, all
-  lengths. Filtered to lengths 4-8, normalized (lowercased, ё→е, `[а-я]+`
+  lengths. Filtered to lengths 4-11, normalized (lowercased, ё→е, `[а-я]+`
   only after normalization).
 
 ## 5. Our own lists

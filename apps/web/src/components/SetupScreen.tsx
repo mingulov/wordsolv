@@ -1,13 +1,13 @@
 import type { JSX } from 'react'
 import { useEffect, useState } from 'react'
-import { defaultMaxGuesses, type Language } from '@wordsolv/solver-core'
+import { MAX_BOARDS, WORD_LENGTHS, type Language } from '@wordsolv/solver-core'
 import { useSettings } from '../App'
 import { useI18n } from '../i18n'
-import { gameDetails, gameName } from '../state/gameName'
+import { gameDetails, gameName, kindKey } from '../state/gameName'
 import { MAX_GUESSES, solveRowOf } from '../state/gameReducer'
 import { downloadOwnData } from '../state/ownData'
 import { canPastePicture, pastePictures, usePastedPictures } from '../state/pictures'
-import { deleteDamaged, deleteSession, loadStore, newSession, saveSession } from '../state/sessionStore'
+import { deleteDamaged, deleteSession, loadStore, saveSession, startGame, usualGuesses } from '../state/sessionStore'
 import { loadSettings } from '../state/settingsStore'
 import type { GameKind, Session } from '../state/types'
 import { AboutDialog } from './AboutDialog'
@@ -21,12 +21,12 @@ import { SettingsDialog } from './SettingsDialog'
 interface Props {
   /** Pictures that another app shared with this one. */
   shared?: Blob[] | null
+  /** The app was opened with a link whose game cannot be read. */
+  badLink?: boolean
   onOpen: (s: Session) => void
   onResume: (id: string) => void
   onOpenSemantic: () => void
 }
-
-const keyOf = (g: GameKind): string => `${g.language}-${g.wordLength}x${g.boardCount}`
 
 function solvedBoards({ state }: Session): number {
   return state.boards.filter((_, b) => solveRowOf(state, b) !== -1).length
@@ -61,7 +61,7 @@ function Choice<T extends string | number>({ label, value, options, onChange, te
   )
 }
 
-export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }: Props): JSX.Element {
+export function SetupScreen({ shared = null, badLink = false, onOpen, onResume, onOpenSemantic }: Props): JSX.Element {
   const i18n = useI18n()
   const { t, n, lang } = i18n
   const { settings, update } = useSettings()
@@ -70,6 +70,9 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
   const [wordLength, setWordLength] = useState(last?.wordLength ?? 5)
   const [boardCount, setBoardCount] = useState(last?.boardCount ?? 4)
   const [maxGuesses, setMaxGuesses] = useState(last?.maxGuesses ? String(last.maxGuesses) : '')
+  const [hard, setHard] = useState(last?.hard ?? false)
+  const [oneByOne, setOneByOne] = useState(last?.oneByOne ?? false)
+  const [practice, setPractice] = useState(last?.practice ?? false)
   const [badLimit, setBadLimit] = useState(false)
   const [store, setStore] = useState(loadStore)
   const [notice, setNotice] = useState<NoticeContent | null>(null)
@@ -80,6 +83,9 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
   useEffect(() => {
     if (shared) setPictures(shared)
   }, [shared])
+  useEffect(() => {
+    if (badLink) setNotice({ text: t('import.link') })
+  }, [badLink])
   const paste = async (): Promise<void> => {
     const pasted = await pastePictures()
     if (pasted.length > 0) setPictures(pasted)
@@ -96,8 +102,14 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
   }, [])
 
   const start = (kind: GameKind): void => {
-    update({ last: kind })
-    onOpen(newSession(kind.language, kind.wordLength, kind.boardCount, kind.maxGuesses))
+    startGame(
+      kind,
+      (session) => {
+        update({ last: kind })
+        onOpen(session)
+      },
+      () => setNotice({ text: t('error.network') }),
+    )
   }
   const startOther = (): void => {
     const limit = maxGuesses.trim() === '' ? undefined : Number(maxGuesses)
@@ -105,7 +117,13 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
       setBadLimit(true)
       return
     }
-    start({ language, wordLength, boardCount, ...(limit !== undefined && { maxGuesses: limit }) })
+    start({
+      language, wordLength, boardCount,
+      ...(limit !== undefined && { maxGuesses: limit }),
+      ...(hard && boardCount === 1 && { hard }),
+      ...(oneByOne && boardCount > 1 && { oneByOne }),
+      ...(practice && { practice }),
+    })
   }
   const remove = (s: Session): void => {
     deleteSession(s.id)
@@ -118,7 +136,7 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
   }
 
   const usual: GameKind[] = [4, 1].map((n) => ({ language: lang, wordLength: 5, boardCount: n }))
-  const kinds = [...(last ? [last] : []), ...usual].filter((k, i, all) => all.findIndex((x) => keyOf(x) === keyOf(k)) === i)
+  const kinds = [...(last ? [last] : []), ...usual].filter((k, i, all) => all.findIndex((x) => kindKey(x) === kindKey(k)) === i)
   const [newest] = store.sessions
   const unfinished = newest && solvedBoards(newest) < newest.state.boardCount ? newest : null
 
@@ -146,7 +164,7 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
       <h2>{t('setup.newGame')}</h2>
       <div className="cards">
         {kinds.map((k) => (
-          <button className="card" key={keyOf(k)} data-testid={`start-${keyOf(k)}`} onClick={() => start(k)}>
+          <button className="card" key={kindKey(k)} data-testid={`start-${kindKey(k)}`} onClick={() => start(k)}>
             <span className={`pic p${k.boardCount <= 4 ? k.boardCount : 'many'}`} aria-hidden="true">{Array.from({ length: Math.min(k.boardCount, 9) }, (_, i) => <i key={i} />)}</span>
             <b>{gameName(k, i18n)}</b>
             <span>{gameDetails(k, i18n)}</span>
@@ -172,19 +190,19 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
       <details className="other" data-testid="setup-other">
         <summary>{t('setup.other')}</summary>
         <Choice label={t('setup.language')} testId="language" value={language} onChange={setLanguage} options={[['ru', 'Русский'], ['en', 'English']]} />
-        <Choice label={t('setup.length')} testId="length" value={wordLength} onChange={setWordLength} options={[4, 5, 6, 7, 8].map((x) => [x, String(x)] as const)} />
+        <Choice label={t('setup.length')} testId="length" value={wordLength} onChange={setWordLength} options={WORD_LENGTHS.map((x) => [x, String(x)] as const)} />
         <div className="fields">
           <label>
             {t('setup.boards')}
             <select data-testid="boards" value={boardCount} onChange={(e) => setBoardCount(Number(e.target.value))}>
-              {Array.from({ length: 16 }, (_, i) => i + 1).map((x) => <option key={x} value={x}>{x}</option>)}
+              {Array.from({ length: MAX_BOARDS }, (_, i) => i + 1).map((x) => <option key={x} value={x}>{x}</option>)}
             </select>
           </label>
           <label>
             {t('setup.maxGuesses')}
             <input
               type="text" inputMode="numeric" data-testid="limit" aria-invalid={badLimit}
-              placeholder={String(defaultMaxGuesses(boardCount))}
+              placeholder={String(usualGuesses({ boardCount, oneByOne }))}
               value={maxGuesses}
               onChange={(e) => {
                 setBadLimit(false)
@@ -192,8 +210,14 @@ export function SetupScreen({ shared = null, onOpen, onResume, onOpenSemantic }:
               }}
             />
           </label>
-          <button className="btn primary" data-testid="setup-new-game" onClick={startOther}>{t('setup.start')}</button>
         </div>
+        <div className="checks">
+          {boardCount === 1
+            ? <label><input type="checkbox" data-testid="hard" checked={hard} onChange={(e) => setHard(e.target.checked)} />{t('setup.hard')}</label>
+            : <label><input type="checkbox" data-testid="one-by-one" checked={oneByOne} onChange={(e) => setOneByOne(e.target.checked)} />{t('setup.oneByOne')}</label>}
+          <label><input type="checkbox" data-testid="practice" checked={practice} onChange={(e) => setPractice(e.target.checked)} />{t('setup.practice')}</label>
+        </div>
+        <button className="btn primary" data-testid="setup-new-game" onClick={startOther}>{t('setup.start')}</button>
         {badLimit && <p className="banner error" role="alert">{t('setup.badLimit', { n: MAX_GUESSES })}</p>}
       </details>
 

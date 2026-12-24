@@ -53,7 +53,7 @@ it('starts another kind of game and remembers it', () => {
 })
 
 it('offers the last kind of game first, and to continue an unfinished one', () => {
-  const saved = newSession('en', 5, 1, undefined)
+  const saved = newSession({ language: 'en', wordLength: 5, boardCount: 1 })
   saveSession(saved)
   const onResume = vi.fn()
   renderScreen(undefined, undefined, onResume, { language: 'ru', wordLength: 6, boardCount: 8 })
@@ -63,7 +63,7 @@ it('offers the last kind of game first, and to continue an unfinished one', () =
 })
 
 it('lists saved sessions and resumes one', () => {
-  const saved = newSession('en', 5, 1, undefined)
+  const saved = newSession({ language: 'en', wordLength: 5, boardCount: 1 })
   saveSession(saved)
   const onResume = vi.fn()
   renderScreen(undefined, undefined, onResume)
@@ -90,7 +90,7 @@ it.each(['0', '51', '2.5', '-3', '9999'])('refuses a limit of %s guesses', (limi
 })
 
 it('brings a deleted game back', () => {
-  const saved = newSession('en', 5, 1, undefined)
+  const saved = newSession({ language: 'en', wordLength: 5, boardCount: 1 })
   saveSession(saved)
   renderScreen()
   fireEvent.click(screen.getByTestId(`delete-${saved.id}`))
@@ -107,4 +107,39 @@ it('explains games it cannot show', () => {
   renderScreen()
   expect(screen.getByTestId('store-newer')).toBeTruthy()
   expect(screen.getByTestId('store-damaged').textContent).toContain('1')
+})
+
+it('offers hard mode, boards that open one after another, and practice', async () => {
+  const onOpen = vi.fn()
+  const update = vi.fn()
+  vi.stubGlobal('fetch', async () => new Response('#wordsolv-dict v1 en 5 3\ncrane\nslate\nmoist\n'))
+  renderScreen(onOpen, undefined, undefined, undefined, update)
+  expect(screen.queryByTestId('hard')).toBeNull() // four boards
+  fireEvent.click(screen.getByTestId('one-by-one'))
+  expect(screen.getByTestId('limit').getAttribute('placeholder')).toBe('10')
+  fireEvent.click(screen.getByTestId('setup-new-game'))
+  expect(onOpen.mock.calls[0][0].state).toMatchObject({ boardCount: 4, open: 1, maxGuesses: 10 })
+  expect(update).toHaveBeenLastCalledWith({ last: { language: 'en', wordLength: 5, boardCount: 4, oneByOne: true } })
+
+  fireEvent.change(screen.getByTestId('boards'), { target: { value: '1' } })
+  fireEvent.click(screen.getByTestId('hard'))
+  fireEvent.click(screen.getByTestId('practice'))
+  fireEvent.click(screen.getByTestId('setup-new-game'))
+  await vi.waitFor(() => expect(onOpen).toHaveBeenCalledTimes(2))
+  const { state, answers } = onOpen.mock.calls[1][0] as Session
+  expect(state).toMatchObject({ boardCount: 1, hard: true })
+  expect(state.open).toBeUndefined()
+  expect(['crane', 'slate', 'moist']).toContain(answers![0])
+  expect(update).toHaveBeenLastCalledWith({ last: { language: 'en', wordLength: 5, boardCount: 1, hard: true, practice: true } })
+  vi.unstubAllGlobals()
+})
+
+it('says so when a practice game cannot get its words', async () => {
+  vi.stubGlobal('fetch', async () => new Response('', { status: 404 }))
+  const onOpen = vi.fn()
+  renderScreen(onOpen, undefined, undefined, { language: 'en', wordLength: 5, boardCount: 1, practice: true })
+  fireEvent.click(screen.getByTestId('start-en-5x1-practice'))
+  await vi.waitFor(() => expect(document.body.textContent).toContain('dictionary could not be loaded'))
+  expect(onOpen).not.toHaveBeenCalled()
+  vi.unstubAllGlobals()
 })

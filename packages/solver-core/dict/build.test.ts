@@ -19,7 +19,7 @@ it('the word lists from other projects are exactly the ones that were recorded',
 describe('built dictionary assets', () => {
   it('are up to date with the word lists', () => {
     const built = buildDictionaries()
-    expect(built.size).toBe(10)
+    expect(built.size).toBe(16)
     for (const [name, text] of built) expect(text === readFileSync(join(import.meta.dirname, 'assets', name), 'utf8'), `${name}: run dict/build.ts`).toBe(true)
   })
   it('exist for every language and length with sane sizes', () => {

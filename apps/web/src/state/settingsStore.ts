@@ -1,4 +1,4 @@
-import { normalizeWord, type Language } from '@wordsolv/solver-core'
+import { MAX_BOARDS, normalizeWord, WORD_LENGTHS, type Language } from '@wordsolv/solver-core'
 import { read, write } from './storage'
 import type { Settings } from './types'
 
@@ -26,8 +26,9 @@ function validOpenings(value: unknown): Settings['openings'] {
 
 function validLast(value: unknown): Settings['last'] {
   if (!isObject(value)) return undefined
-  const { language, wordLength, boardCount, maxGuesses } = value
-  const ok = (language === 'ru' || language === 'en') && inRange(wordLength, 4, 8) && inRange(boardCount, 1, 16)
+  const { language, wordLength, boardCount, maxGuesses, hard, oneByOne, practice } = value
+  const ok = (language === 'ru' || language === 'en') && inRange(wordLength, WORD_LENGTHS[0], WORD_LENGTHS.at(-1)!) && inRange(boardCount, 1, MAX_BOARDS)
+    && [hard, oneByOne, practice].every((v) => v === undefined || typeof v === 'boolean')
   return ok && (maxGuesses === undefined || inRange(maxGuesses, 1, 50)) ? (value as unknown as Settings['last']) : undefined
 }
 

@@ -18,15 +18,16 @@ interface Props {
 /** Large tiles to set the colours of one word on every board that is not solved yet. */
 export function PaintPanel({ session, row, repairs, dispatch, onDone, onCancel }: Props): JSX.Element {
   const { t } = useI18n()
-  const { state, uncoloured = 0 } = session
+  const { state, uncoloured = 0, opening } = session
   const word = state.guesses[row]
-  const boards = state.boards.flatMap((_, b) => (isRowDerived(state, b, row) ? [] : [b]))
+  const open = state.open ?? state.boardCount
+  const boards = opening ? [open - 1] : state.boards.flatMap((_, b) => (b >= open || isRowDerived(state, b, row) ? [] : [b]))
   // Several words entered at once are coloured one after another; count the ones already done, too.
-  const steps = onCancel && uncoloured > 0 ? state.guesses.length : 1
+  const steps = (onCancel || opening) && uncoloured > 0 ? state.guesses.length : 1
   return (
     <section className={`paint${boards.length > 4 ? ' many' : ''}`} data-testid="paint" aria-label={t('paint.title', { word })}>
       <h2>{t('paint.title', { word: word.toUpperCase() })}</h2>
-      <p>{steps > 1 && uncoloured > 1 ? t('paint.step', { a: row + 1, b: steps }) : t('paint.hint')}</p>
+      <p>{opening && `${t('paint.opened', { n: open })} `}{steps > 1 && uncoloured > 1 ? t('paint.step', { a: row + 1, b: steps }) : t('paint.hint')}</p>
       <div className="paint-boards" style={{ '--len': state.wordLength } as React.CSSProperties}>
         {boards.map((b) => (
           <div className="paint-row" key={b}>

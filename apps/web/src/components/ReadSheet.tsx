@@ -88,7 +88,7 @@ export function ReadSheet({ pictures, games, onUpdate, onNew, onClose }: Props):
       const { id, name } = base
       return { id, name, state: next, updatedAt: Date.now(), ...(Object.keys(missing).length > 0 && { recheck: missing }) }
     }
-    const fresh = (): void => onNew(session(newSession(state.language, state.wordLength, state.boardCount, undefined)))
+    const fresh = (): void => onNew(session(newSession({ language: state.language, wordLength: state.wordLength, boardCount: state.boardCount })))
     return (
       <div className="actions sticky">
         <button className={old ? 'btn' : 'btn primary'} data-testid="read-new" onClick={fresh}>{t('game.again')}</button>

@@ -14,6 +14,8 @@ export type GameAction =
   | { type: 'commitGuess'; words: string[]; colours?: number[] }
   /** The colours of the oldest uncoloured row are right. */
   | { type: 'finishColouring' }
+  /** An older row was edited, and that is finished. */
+  | { type: 'finishEditing' }
   /** Take the words without colours back. */
   | { type: 'cancelColouring' }
   | { type: 'cycleTile'; board: number; row: number; pos: number }
@@ -93,6 +95,19 @@ function dropLastRow(session: Session): void {
   }
 }
 
+/** Boards that open one after another: when all open ones are solved, the next one opens and its colours are asked for. */
+function openNext(session: Session): void {
+  const { state } = session
+  if (!state.open || session.uncoloured) return
+  const first = state.boards.findIndex((_, b) => solveRowOf(state, b) === -1)
+  const open = first === -1 ? state.boardCount : first + 1
+  if (open > state.open && first !== -1 && !session.answers) {
+    session.uncoloured = state.guesses.length
+    session.opening = true
+  }
+  state.open = open
+}
+
 /** Drop empty extra fields, so that they are not saved. */
 function tidy(session: Session): Session {
   for (const [b, rows] of Object.entries(session.recheck!)) if (rows.length === 0) delete session.recheck![Number(b)]
@@ -101,6 +116,7 @@ function tidy(session: Session): Session {
   if (Object.keys(session.covered!).length === 0) delete session.covered
   const { state } = session
   if (state.boards.every((_, b) => solveRowOf(state, b) !== -1)) delete session.uncoloured // nothing left to confirm
+  if (!session.uncoloured) delete session.opening
   return session
 }
 
@@ -120,6 +136,14 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
 
   switch (action.type) {
     case 'commitGuess':
+      if (session.answers && state.guesses.length + action.words.length <= state.maxGuesses) {
+        for (const word of action.words) {
+          state.guesses.push(word)
+          session.answers.forEach((answer, b) => state.boards[b].feedback.push(scoreGuess(word, solvedWordOf(state, b) ?? answer)))
+        }
+        openNext(session)
+        return done()
+      }
       if (session.uncoloured || state.guesses.length + action.words.length > state.maxGuesses) return prev
       for (const word of action.words) {
         state.guesses.push(word)
@@ -132,7 +156,14 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
       return { session: { ...tidy({ ...session, updatedAt: Date.now() }), uncoloured: action.words.length }, undone: [] }
     case 'finishColouring':
       if (!session.uncoloured) return prev
+      // On a board that has just opened, the words after the right one follow from it.
+      if (session.opening && solveRowOf(state, state.open! - 1) !== -1) session.uncoloured = 1
       if (--session.uncoloured === 0) delete session.uncoloured
+      openNext(session)
+      return done()
+    case 'finishEditing':
+      if (!state.open) return prev
+      openNext(session)
       return done()
     case 'cancelColouring':
       if (!session.uncoloured) return prev
@@ -141,8 +172,11 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
       return done()
     case 'cycleTile':
       return setTile(action.board, action.row, action.pos, (old) => (old + 1) % 3)
-    case 'setTile':
-      return setTile(action.board, action.row, action.pos, () => action.colour)
+    case 'setTile': {
+      const next = setTile(action.board, action.row, action.pos, () => action.colour)
+      if (next !== prev) openNext(next.session)
+      return next
+    }
     case 'addGuess':
       if (state.maxGuesses >= MAX_GUESSES) return prev
       state.maxGuesses++
@@ -150,7 +184,8 @@ export function gameReducer(prev: GameUIState, action: GameAction): GameUIState 
     case 'undoLastGuess':
       if (state.guesses.length === 0) return prev
       dropLastRow(session)
-      if (session.uncoloured && --session.uncoloured === 0) delete session.uncoloured
+      if (session.opening || (session.uncoloured && --session.uncoloured === 0)) delete session.uncoloured
+      openNext(session)
       return done([...prev.undone, prev.session])
     case 'redo': {
       const back = prev.undone.at(-1)

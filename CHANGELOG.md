@@ -11,7 +11,10 @@ The app:
   probably wrong.
 - Never loses a game: every change is saved at once, several open windows don't overwrite each other, damaged entries are kept.
 - Games can be saved as text and loaded on another device; all data can be downloaded, restored and deleted.
-- Every kind of game works offline after the first visit.
+- New kinds of game: practice (the app chooses the words), hard mode, boards that open one after another, words of 9 to 11
+  letters, and up to 32 boards.
+- A link can contain a whole game.
+- Games with 4 to 8 letters and Contexto work offline after the first visit, longer words after their first use.
 - Colours for colour-blind people, screen reader texts, light and dark theme, Russian and English.
 
 The advice:

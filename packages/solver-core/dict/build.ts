@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { readCommand, replaceFile } from '../bin/cli'
 import { makeDictionary, normalizeWord, serializeDict } from '../src/dictionary'
-import type { Language } from '../src/types'
+import { WORD_LENGTHS, type Language } from '../src/types'
 
 const HERE = import.meta.dirname
 /**
@@ -13,7 +13,6 @@ const HERE = import.meta.dirname
  * carry the prior, so every ranked noun gets answer priority.
  */
 const T1_CAP: Record<Language, number> = { en: 3500, ru: Number.POSITIVE_INFINITY }
-const LENGTHS = [4, 5, 6, 7, 8]
 
 function readLines(name: string): string[] {
   return readFileSync(join(HERE, 'raw', name), 'utf8').split('\n')
@@ -45,7 +44,7 @@ function baseWords(lang: Language, file: string): Set<string> {
  */
 function build(lang: Language, base: Set<string>, ranks: Map<string, number>, extra: Set<string>, refused = new Set<string>()): [string, string][] {
   const rank = (w: string): number => ranks.get(w) ?? Infinity
-  return LENGTHS.map((len) => {
+  return WORD_LENGTHS.map((len) => {
     const all = [...new Set([...base, ...extra])].filter((w) => w.length === len)
     const ranked = all.filter((w) => (ranks.has(w) || extra.has(w)) && !refused.has(w)).sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : 1))
     const t1 = ranked.filter((w, i) => i < T1_CAP[lang] || extra.has(w))

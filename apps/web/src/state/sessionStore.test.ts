@@ -13,8 +13,8 @@ function addEntry(entry: unknown): void {
 }
 
 it('save/load/delete round-trip, newest first', () => {
-  const a = newSession('ru', 5, 4, undefined)
-  const b = newSession('en', 5, 1, 6)
+  const a = newSession({ language: 'ru', wordLength: 5, boardCount: 4 })
+  const b = newSession({ language: 'en', wordLength: 5, boardCount: 1, maxGuesses: 6 })
   b.updatedAt = a.updatedAt + 1000
   expect(saveSession(a)).toBe('ok')
   expect(saveSession(b)).toBe('ok')
@@ -26,7 +26,7 @@ it('save/load/delete round-trip, newest first', () => {
 })
 
 it('does not overwrite a copy that another window saved in the meantime', () => {
-  const s = newSession('ru', 5, 4, undefined)
+  const s = newSession({ language: 'ru', wordLength: 5, boardCount: 4 })
   saveSession(s)
   const theirs = { ...s, name: 'other window', updatedAt: s.updatedAt + 5 }
   saveSession(theirs, s.updatedAt)
@@ -35,7 +35,7 @@ it('does not overwrite a copy that another window saved in the meantime', () => 
 })
 
 it('keeps games of a newer app version and damaged games, and reports them', () => {
-  const good = newSession('en', 5, 1, undefined)
+  const good = newSession({ language: 'en', wordLength: 5, boardCount: 1 })
   saveSession(good)
   addEntry({ id: 'new', name: 'x', state: '{"schemaVersion":99}', mode: 'auto', updatedAt: 1 })
   addEntry({ id: 'bad', name: 'x', state: '{"schemaVersion":1}', mode: 'auto', updatedAt: 1 })
@@ -54,7 +54,7 @@ it('never writes into a store of a newer app version', () => {
   const future = JSON.stringify({ storageVersion: 2, sessions: { anything: 1 } })
   localStorage.setItem(KEY, future)
   expect(loadStore()).toMatchObject({ sessions: [], newer: 1 })
-  expect(saveSession(newSession('en', 5, 1, undefined))).toBe('newer')
+  expect(saveSession(newSession({ language: 'en', wordLength: 5, boardCount: 1 }))).toBe('newer')
   expect(localStorage.getItem(KEY)).toBe(future)
 })
 
@@ -71,7 +71,7 @@ it('works in memory while storage is blocked, and says so', () => {
   vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked') })
   vi.spyOn(Storage.prototype, 'removeItem').mockImplementation(() => { throw new Error('blocked') })
   expect(loadSessions()).toEqual([])
-  const s = newSession('en', 5, 1, undefined)
+  const s = newSession({ language: 'en', wordLength: 5, boardCount: 1 })
   expect(saveSession(s)).toBe('failed')
   expect(loadSession(s.id)?.id).toBe(s.id)
   deleteSession(s.id)
@@ -80,7 +80,7 @@ it('works in memory while storage is blocked, and says so', () => {
 
 it('repairs an impossible guess limit and ignores damaged extra fields', () => {
   for (const [saved, loaded] of [[9999, 50], [0, 1], [2.5, 3]]) {
-    const s = newSession('en', 5, 1, undefined)
+    const s = newSession({ language: 'en', wordLength: 5, boardCount: 1 })
     s.state.maxGuesses = saved
     s.recheck = 'x' as never
     s.covered = { 0: 3 } as never
@@ -92,7 +92,7 @@ it('repairs an impossible guess limit and ignores damaged extra fields', () => {
 })
 
 it('keeps the marks for rows to check and for a word without colours', () => {
-  const s = newSession('en', 5, 1)
+  const s = newSession({ language: 'en', wordLength: 5, boardCount: 1 })
   s.state.guesses = ['crane']
   s.state.boards[0].feedback = [0]
   Object.assign(s, { uncoloured: 1, recheck: { 0: [0] }, covered: { 0: { 0: 5 } } })

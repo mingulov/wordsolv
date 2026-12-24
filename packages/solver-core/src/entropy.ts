@@ -1,5 +1,6 @@
 import { bookLookup, type OpeningBook } from './book'
 import { answerWeight, boardView, type Dictionary } from './dictionary'
+import { allowedIn } from './filter'
 import { GREEN, YELLOW } from './pattern'
 import { solvedWordOf, type GameState, type SolverOptions, type Suggestion } from './types'
 
@@ -17,7 +18,7 @@ export function weightsFor(candidates: string[], dict: Dictionary): Float64Array
   return w
 }
 
-const MAX_LEN = 8
+const MAX_LEN = 11
 /** Distinct for every letter of one alphabet: a-z or а-я (no ё). */
 const letterCode = (word: string, i: number): number => word.charCodeAt(i) & 63
 const lettersOf = new WeakMap<string[], Uint8Array>()
@@ -154,7 +155,7 @@ export function scoreWordAgainst(
   return { score, isCandidateFor }
 }
 
-/** All dictionary words scored 1-ply against `state`, sorted best-first. */
+/** All dictionary words that may be played, scored 1-ply against `state`, sorted best-first. */
 export function scoreAllWords(
   state: GameState,
   dict: Dictionary,
@@ -166,9 +167,11 @@ export function scoreAllWords(
     .map((bc, b) => ({ bc, b }))
     .filter(({ bc }) => bc.solvedWord === null && bc.candidates.length > 0)
   const hLookup = bookLookup(state, dict, book ?? null)
+  const allowed = allowedIn(state)
   const scored: ScoredWord[] = []
   for (let idx = 0; idx < dict.words.length; idx++) {
     const g = dict.words[idx]
+    if (allowed && !allowed(g)) continue
     const { score, isCandidateFor } = scoreWordAgainst(g, idx, unsolved, guessesLeft, hLookup)
     scored.push({ word: g, idx, score, isCandidateFor })
   }

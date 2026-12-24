@@ -2,14 +2,14 @@ import type { Dispatch, JSX } from 'react'
 import type { TileRepair } from '@wordsolv/solver-core'
 import { useI18n } from '../i18n'
 import { solveRowOf, type GameAction } from '../state/gameReducer'
-import { Rows, type BoardProps } from './Board'
+import { isClosed, Rows, type BoardProps } from './Board'
 import { Sheet } from './Sheet'
 import { colourName } from './Tiles'
 
 const MAX_WORDS = 300
 
 /** Everything about one board: its rows, the words that still fit, and help when none does. */
-export function BoardSheet({ session, board, summary, conflict, repairs, dispatch, onEditRow, onClose }: Omit<BoardProps, 'onOpen'> & {
+export function BoardSheet({ session, board, summary, quiet, conflict, repairs, dispatch, onEditRow, onClose }: Omit<BoardProps, 'onOpen'> & {
   repairs: TileRepair[]
   dispatch: Dispatch<GameAction>
   onClose: () => void
@@ -20,13 +20,17 @@ export function BoardSheet({ session, board, summary, conflict, repairs, dispatc
   const none = conflict !== null || summary?.candidatesLeft === 0
   return (
     <Sheet title={state.boardCount > 1 ? t('board.n', { n: board + 1 }) : t('board.fits')} onClose={onClose}>
-      {state.guesses.length > 0 && (
+      {state.guesses.length > 0 && !isClosed(state, board) && (
         <div className="board big" style={{ '--len': state.wordLength } as React.CSSProperties}>
           <Rows session={session} board={board} conflict={conflict} onEditRow={onEditRow} showNext={false} />
         </div>
       )}
       {solved !== -1 ? (
         <p>{t('board.solved', { word: state.guesses[solved] })}</p>
+      ) : isClosed(state, board) ? (
+        <p>{t('board.closedHint')}</p>
+      ) : !summary && quiet ? (
+        <p>{t('board.quiet')}</p>
       ) : !summary ? (
         <p>{t(session.uncoloured ? 'board.waiting' : 'game.thinking')}</p>
       ) : none ? (
