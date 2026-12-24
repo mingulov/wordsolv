@@ -23,9 +23,9 @@ npm run solve -- game.txt [--init ru-5x4] [--watch]
 npm run bench -- --lang ru --len 5 --boards 4 --games 1000 --seed 7
 ```
 
-`npm test` at the root runs all fast suites (about a minute). `games.test.ts` in solver-core pins 19 whole games: any change to a dictionary, a scoring constant or the endgame search changes some guess there. If the change is intended, run `npx vitest run -u` and read the diff. Win rates are measured by hand with `npm run bench`.
+`npm test` at the root runs all fast suites (about a minute). `games.test.ts` in solver-core pins 19 whole games: any change to a dictionary, a scoring constant or the endgame search changes some guess there. If the change is intended, run `npx vitest run -u` and read the diff. Win rates are measured by hand with `npm run bench`. `quality.test.ts` in semantic-core plays 40 recorded Contexto puzzles and fails when the advice gets worse.
 
-CI (`.github/workflows/deploy-pages.yml`) runs two jobs on every pull request and every push to `main`: `check` (types, unit tests, Contexto quality gate) and `app` (build, then Playwright on exactly the files that get deployed). Only `main` deploys to Pages.
+CI (`.github/workflows/deploy-pages.yml`) runs two jobs on every pull request and every push to `main`: `check` (types, unit tests) and `app` (build, then Playwright on exactly the files that get deployed). Only `main` deploys to Pages.
 
 `apps/web/public/dict/` is **generated and gitignored** — `scripts/copy-assets.mjs` copies it from solver-core via `predev`/`prebuild`/`pretest` hooks. If dictionaries look stale or missing in the app, run that script.
 
@@ -47,7 +47,7 @@ Core data model:
 
 **Opening book** (`book.ts`) — precomputed `entropyOf` results for the empty board, one `<lang>-<len>.m0.bin` per dictionary: computing them live takes seconds. `bookLookup` returns an `EntropyLookup` that replaces *only* the `entropyOf` call inside `scoreWordAgainst`, so the result is bit-exact. A book for another dictionary (`dictHash`) is ignored.
 
-**Determinism is a hard invariant.** Simulations and opener building must reproduce exactly for a given seed: use `mulberry32`/`djb2`/`pickDistinct` from `random.ts`, never `Math.random()` or `Date.now()` inside `src/`. The one accepted nondeterminism is `endgame.ts`'s `performance.now()` deadline (machine-speed dependent); regression floors carry headroom for it.
+**Determinism is a hard invariant.** Simulations and opener building must reproduce exactly for a given seed: use `mulberry32`/`djb2`/`pickDistinct` from `random.ts`, never `Math.random()` or `Date.now()` inside `src/`. The one accepted nondeterminism is `endgame.ts`'s `performance.now()` deadline, which only a very slow machine reaches.
 
 Support modules layered on the same primitives: `rate.ts` (retro-scores each played row vs. what the solver would have played), `repair.ts` (when a board has zero candidates, proposes single-tile color flips that make it consistent again), `gamefile.ts` (the CLI's plain-text format, contradiction/unknown-word detection).
 
@@ -65,6 +65,10 @@ npx vitest run -u                                  # pinned games: read the diff
 ```
 
 A stale `openers.json` or book silently overrides the current scoring; `dictHash` notices a changed dictionary but not a changed formula, which only `src/book.test.ts` catches. Then measure with `npm run bench` and update `BENCHMARKS.md`.
+
+### semantic-core (`packages/semantic-core`)
+
+`suggest.ts` leads with fixed probe words until one of the player's words is near, then with the words that fit the numbers best (`fit.ts`). Its data files belong together (`dictHash`), and the README says how to build them. Don't do that without a reason: every new `ru.vec.bin` adds 23 MB to the git history and to every user's next visit, and a new `ru.probes.json` has words that were never tried in the real game. `dict/recorded` holds answers of the real game for tests and measurements.
 
 ### screen-reader (`packages/screen-reader`)
 
@@ -87,7 +91,7 @@ Icons and the link preview are drawn by `node scripts/make-icons.mjs` from `publ
 
 Solving runs in Web Workers (`src/worker/`, protocol in `protocol.ts`). Every request has an increasing `id`; the worker works only on the newest one and looks for a newer one between its steps. It answers twice: `result` (the advice) and then `details` (ratings of the played words, repairs), so the advice never waits. It keeps dictionaries and ratings between requests; `useSolver` restarts it once after a crash and repeats the last request.
 
-Data files: all dictionaries and books (about 1 MB) are copied to `public/dict` and precached by the service worker, so every kind of game works offline after one visit. The Contexto files (28 MB) are imported from semantic-core with `?url` (`state/semanticAssets.ts`), so their names contain a content hash; `semantic.worker.ts` downloads them with progress and keeps them itself in the cache `semantic-vectors`, because the service worker doesn't control the first visit.
+Data files: all dictionaries and books are copied to `public/dict`. The service worker precaches the dictionaries and the books for 5 letters, so every kind of game works offline after one visit; the other books only save some seconds and are kept once they were used (cache `first-moves`). The Contexto files (28 MB) are imported from semantic-core with `?url` (`state/semanticAssets.ts`), so their names contain a content hash; `semantic.worker.ts` downloads them with progress and keeps them itself in the cache `semantic-vectors`, because the service worker doesn't control the first visit.
 
 `gameReducer.ts` owns the board-editing rules:
 - A new word counts as `uncoloured`. Until the user confirms its colours, no advice is requested and no other word can be entered.
@@ -105,6 +109,8 @@ Games leave and enter the app as text (`ExportSheet`, `ImportSheet`, `state/impo
 
 The command-line tools in `*/bin` and `*/tools` share `solver-core/bin/cli.ts`: it checks all options before anything runs, and `replaceFile` never leaves half a file.
 
+`AboutDialog` names the authors of all data, which their licences demand. "Copy for a bug report" there (`state/report.ts`) has the version, the last errors and the open game; nothing is ever sent by itself.
+
 ## Docs
 
-Design specs and plans under `docs/superpowers/` describe intent behind each phase (solver-core, solve CLI, web UI, quality batch). `packages/solver-core/README.md` is the API-level reference; keep it and `BENCHMARKS.md` current when solver behavior changes.
+`README.md` is for users, `UPDATING.md` for dependency updates and releases, `CHANGELOG.md` for every change that a user can notice. Each package has its own reference; keep it and `BENCHMARKS.md` current when the advice changes. `docs/superpowers/specs` holds the original designs. They explain why something was built and are not updated.

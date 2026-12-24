@@ -22,7 +22,10 @@ function linkPreview(repository = process.env.GITHUB_REPOSITORY): Plugin {
 export default defineConfig({
   base: pagesBase(),
   // Fixed on purpose: Vite's default moves forward with every major version and would silently drop older phones.
-  build: { target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'] },
+  build: {
+    target: ['chrome111', 'edge111', 'firefox114', 'safari16.4', 'ios16.4'],
+    license: { fileName: 'licenses.txt' }, // shown in "О программе"
+  },
   plugins: [
     react(),
     linkPreview(),
@@ -51,9 +54,10 @@ export default defineConfig({
       workbox: {
         globIgnores: ['preview.png', 'sw-extra.js'], // for other sites; loaded by the service worker itself
         importScripts: ['sw-extra.js'],
-        // All dictionaries (about 1 MB): every kind of game works offline after the first visit.
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', 'dict/*.{txt,m0.bin}', 'dict/SOURCES.md'],
-        maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
+        // All dictionaries, so every kind of game works offline after the first visit.
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest}', 'licenses.txt', 'dict/*.txt', 'dict/*-5.m0.bin'],
+        // The first move of the other word lengths: two thirds of the download, and it only saves time (some seconds).
+        runtimeCaching: [{ urlPattern: /\/dict\/.*\.m0\.bin$/, handler: 'StaleWhileRevalidate', options: { cacheName: 'first-moves' } }],
       },
     }),
   ],

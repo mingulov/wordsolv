@@ -1,8 +1,7 @@
 import type { CSSProperties, JSX } from 'react'
 import { useRef, useState } from 'react'
 import {
-  newSemanticState, parsePaste, parseRank, parseWord, serializeState,
-  type Observation, type SemanticState,
+  newSemanticState, parsePaste, parseRank, parseWord, serializeState, type SemanticState,
 } from '@wordsolv/semantic-core'
 import { useI18n } from '../i18n'
 import { copyText } from '../state/clipboard'
@@ -18,17 +17,10 @@ import { StorageWarning } from './StorageWarning'
 
 const SUGGEST_LIMIT = 10
 
-/** Rank feedback is the only kind this screen ever writes, but a pasted/imported
- * state can in principle carry `similarity` observations (see `types.ts`) — treat
- * those as rank-less for sorting/display rather than crashing on them. */
-function rankOf(o: Observation): number | null {
-  return o.feedback.kind === 'rank' ? o.feedback.rank : null
-}
-
 /** How far the bar of a guess reaches: numbers matter by their size, not by their difference. */
-const nearness = (rank: number | null): number => (rank === null ? 0 : Math.max(3, 100 * (1 - Math.log(rank) / Math.log(20_000))))
+const nearness = (rank: number): number => Math.max(3, 100 * (1 - Math.log(rank) / Math.log(20_000)))
 const megabytes = (bytes: number): number => Math.round(bytes / 1e6)
-const heat = (rank: number | null): string => (rank === null || rank > 1500 ? 'far' : rank > 300 ? 'warm' : 'near')
+const heat = (rank: number): string => (rank > 1500 ? 'far' : rank > 300 ? 'warm' : 'near')
 
 export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element {
   const { t } = useI18n()
@@ -131,7 +123,7 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
   }
 
   const sortedGuesses = [...session.observations].sort(
-    (a, b) => (rankOf(a) ?? Number.POSITIVE_INFINITY) - (rankOf(b) ?? Number.POSITIVE_INFINITY),
+    (a, b) => a.feedback.rank - b.feedback.rank,
   )
   const unvectorised = new Set(result?.unvectorised ?? [])
   const solved = result?.bestRank === 1
@@ -234,11 +226,11 @@ export function SemanticScreen({ onExit }: { onExit: () => void }): JSX.Element 
         {sortedGuesses.length === 0 && <p className="dim">{t('semantic.empty')}</p>}
         <ul className="semantic-guesses">
           {sortedGuesses.map((o) => {
-            const r = rankOf(o)
+            const { rank } = o.feedback
             return (
               <li key={o.word} data-testid="guess-row">
-                <button className={`guess-text ${heat(r)}`} style={{ '--near': `${nearness(r)}%` } as CSSProperties} data-testid={`edit-${o.word}`} onClick={() => edit(o.word, r)}>
-                  <strong>{o.word}</strong> <span>{r ?? '—'}</span>
+                <button className={`guess-text ${heat(rank)}`} style={{ '--near': `${nearness(rank)}%` } as CSSProperties} data-testid={`edit-${o.word}`} onClick={() => edit(o.word, rank)}>
+                  <strong>{o.word}</strong> <span>{rank}</span>
                 </button>
                 {removeButton(o.word)}
                 {unvectorised.has(o.word) && <small className="dim">{t('semantic.unvectorised')}</small>}

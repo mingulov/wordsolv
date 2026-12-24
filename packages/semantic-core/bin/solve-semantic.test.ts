@@ -27,7 +27,7 @@ describe.concurrent('solve-semantic', () => {
     expect((await run(['-'], 'вода 2\n')).out).not.toContain('solved')
   })
   it.each([
-    [['-', '--top', 'abc'], '', /--top/], [['-', '--top', '0'], '', /--top/], [['-', '--provider', 'other'], '', /--provider.*contextno-ru/],
+    [['-', '--top', 'abc'], '', /--top/], [['-', '--top', '0'], '', /--top/], [['-', '--provider', 'other'], '', /--provider/],
     [['nothing.txt'], '', /nothing\.txt/], [[], '', /usage: solve-semantic/],
     [['-'], '{"schemaVersion":1,"providerId":"other","observations":[],"rejected":[]}', /saved for "other"/],
   ])('%j is an error', async (args, input, message) => {

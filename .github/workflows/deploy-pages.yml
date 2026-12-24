@@ -24,8 +24,6 @@ jobs:
       - run: npm audit --omit=dev --audit-level=high
       - run: npm run typecheck
       - run: npm test
-      # The only check of how good the Contexto suggestions are.
-      - run: npm run test:quality -w @wordsolv/semantic-core
   app:
     runs-on: ubuntu-26.04
     timeout-minutes: 15

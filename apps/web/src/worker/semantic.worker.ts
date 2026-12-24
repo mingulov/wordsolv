@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 import {
-  RankCache, assertProbeLadderMatches, parseProbeLadder, parseProfiles, parseSuggestable, parseVectors, suggest,
-  type ProviderProfile, type SuggestableMask, type VectorSet,
+  CONTEXTNO_RU, RankCache, assertProbeLadderMatches, parseProbeLadder, parseSuggestable, parseVectors, suggest,
+  type SuggestableMask, type VectorSet,
 } from '@wordsolv/semantic-core'
 import { download, DownloadError } from './download'
 import type { SemanticAssetUrls, SemanticReply, SemanticRequest } from './semanticProtocol'
@@ -9,7 +9,6 @@ import type { SemanticAssetUrls, SemanticReply, SemanticRequest } from './semant
 interface Loaded {
   vectors: VectorSet
   ladder: string[]
-  profile: ProviderProfile
   cache: RankCache
   suggestable: SuggestableMask
 }
@@ -28,7 +27,7 @@ let latest = 0
 
 const post = (reply: SemanticReply): void => self.postMessage(reply)
 
-function parse(files: Files, providerId: string): Loaded {
+function parse(files: Files): Loaded {
   const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes)
   const vectors = parseVectors(files.vectors)
   const ladder = parseProbeLadder(text(files.probes))
@@ -36,12 +35,10 @@ function parse(files: Files, providerId: string): Loaded {
   // Both are built for one word list; with another one they would mean other words.
   assertProbeLadderMatches(ladder, vectors.hash)
   if (suggestable.dictHash !== vectors.hash) throw new Error('ru.suggestable.bin belongs to another word list; run bin/build-candidates.py')
-  const profile = parseProfiles(text(files.profiles)).get(providerId)
-  if (!profile) throw new Error(`unknown provider "${providerId}"`)
-  return { vectors, ladder: ladder.probes, profile, suggestable, cache: new RankCache(vectors, profile.rankUniverse) }
+  return { vectors, ladder: ladder.probes, suggestable, cache: new RankCache(vectors, CONTEXTNO_RU.rankUniverse) }
 }
 
-async function load(urls: SemanticAssetUrls, providerId: string): Promise<Loaded> {
+async function load(urls: SemanticAssetUrls): Promise<Loaded> {
   const cache = await globalThis.caches?.open(CACHE).catch(() => null)
   const names = Object.keys(urls) as (keyof SemanticAssetUrls)[]
   const read = async (stored: boolean): Promise<[Files, (keyof SemanticAssetUrls)[]]> => {
@@ -58,11 +55,11 @@ async function load(urls: SemanticAssetUrls, providerId: string): Promise<Loaded
   let [files, fresh] = await read(true)
   let loaded: Loaded
   try {
-    loaded = parse(files, providerId)
+    loaded = parse(files)
   } catch (e) {
     if (fresh.length === names.length) throw e
     ;[files, fresh] = await read(false) // a stored file is damaged: replace everything
-    loaded = parse(files, providerId)
+    loaded = parse(files)
   }
   if (cache) void store(cache, urls, files, fresh)
   return loaded
@@ -81,11 +78,11 @@ async function store(cache: Cache, urls: SemanticAssetUrls, files: Files, fresh:
 self.onmessage = async ({ data: req }: MessageEvent<SemanticRequest>) => {
   latest = req.id
   try {
-    loading ??= load(req.urls, req.state.providerId)
-    const { vectors, profile, ladder, cache, suggestable } = await loading
+    loading ??= load(req.urls)
+    const { vectors, ladder, cache, suggestable } = await loading
     await new Promise((resolve) => setTimeout(resolve)) // let newer requests in first
     if (req.id !== latest) return
-    post({ id: req.id, result: suggest({ state: req.state, vectors, profile, ladder, cache, suggestable, limit: req.limit }) })
+    post({ id: req.id, result: suggest({ state: req.state, vectors, profile: CONTEXTNO_RU, ladder, cache, suggestable, limit: req.limit }) })
   } catch (err) {
     loading = null // the next request tries again
     console.error(err)

@@ -1,39 +1,9 @@
 /**
- * Builds the cold-start probe ladder by greedy max-coverage (spec §6.3).
- * Run: npx tsx bin/build-probes.ts
+ * Chooses the probe words, which are suggested first: npx tsx bin/build-probes.ts
  *
- * A probe covers a secret if it lands inside that secret's top-COVER window —
- * the threshold at which the fit becomes strong. We greedily pick the probes
- * whose covered sets union to the most frequency-weighted mass.
- *
- * IMPORTANT — this deliberately does NOT implement the brief's literal
- * algorithm (threshold per secret against the whole ~86k pool, dense
- * probes x secrets coverage matrix, 40-pass rescan of that matrix). That is
- * ~5.2e11 multiply-adds for the coverage pass alone plus ~1.6e11 greedy
- * re-scans in pure JS -- hours to days. Instead:
- *
- *  - Coverage uses the SYMMETRIC cosine-similarity approximation the solver
- *    already relies on elsewhere (see `predictedRanks` in `ranks.ts`, which
- *    treats sim(a,b) == sim(b,a) rather than modelling directional rank
- *    asymmetry). For each probe candidate we compute its similarity to the
- *    SECRETS proxy secrets only (not the whole pool) and take that probe's
- *    OWN top-COVER as the secrets it covers. This selects effectively the
- *    same probes at ~O(probes * SECRETS * dim) ~= 2.6e10 multiply-adds --
- *    about 20x less work, and the O(probes * pool) term is gone entirely.
- *  - The int8 quantised rows are decoded into a plain Float32Array ONCE up
- *    front; the per-probe dot-product loop below never allocates and never
- *    goes through `similarityTo` (which would re-decode a row every call).
- *  - Coverage is stored as sparse per-probe index arrays (~COVER entries
- *    each), never a dense mask.
- *  - The greedy loop keeps a `remaining` weight array and computes each
- *    probe's gain by summing only over its own sparse list (~COVER adds),
- *    picks the best, zeroes the covered entries, and marks the probe used so
- *    it can't be re-selected (a literal port of the brief's loop has no such
- *    guard and could emit a duplicate ladder entry once remaining mass hits
- *    zero, which `parseProbeLadder` rejects).
- *
- * Farthest-point sampling was tried and is WORSE than random (spec §6.3): it
- * selects outliers far from every plausible secret. Do not "simplify" to it.
+ * A probe is useful for an answer if it is among its 300 nearest words. We take, one after the other, the probe that is
+ * useful for the most answers without one, where frequent answers count more. To keep this fast, "a is near b" is taken to
+ * mean "b is near a", like in `ranks.ts`.
  */
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -43,16 +13,11 @@ import { parseVectors } from '../src/vectors'
 
 const HERE = join(import.meta.dirname, '..', 'dict')
 const HARRIX = join(import.meta.dirname, '..', '..', 'solver-core', 'dict', 'raw', 'russian_nouns.txt')
-const COVER = 300          // spec §6.3
+const COVER = 300
 const SECRETS = 20000      // proxy universe of plausible secrets
 const CANDIDATES = 6000    // probes are drawn from the most frequent words
 const LADDER = 40
-// -гия/-фия/-метрия/-номия catch the -огия/-логия/-графия/-метрия/-номия loanword
-// family (онкология, религия, география, экономия, ...); -отка/-овка/-евка catch
-// the common deverbal action-noun pattern (обработка, установка, тренировка, ...).
-// Neither is exhaustive — see bin/evaluate.ts's before/after ladder comparison for
-// the abstract words (речь, мечта, совет, капитал, финал, подъем, ...) that carry
-// no distinguishing suffix and survive regardless.
+/** Endings of abstract words, which are near nothing in particular. */
 const ABSTRACT =
   /(ость|ение|ание|изм|ция|ство|тие|ика|ура|ота|изна|щина|ирование|ация|гия|фия|метрия|номия|отка|овка|евка)$/
 
@@ -174,9 +139,6 @@ function main(): void {
     ladder.push(vs.words[probeIdx[bestP]])
   }
 
-  // Finding 5: carry the vector asset's own hash so a stale ladder (built against a
-  // different ru.vec.bin) can be detected and rejected loudly by consumers, instead
-  // of loading silently — see `assertProbeLadderMatches` in `src/probe.ts`.
   const asset = { dictHash: vs.hash, probes: ladder }
   replaceFile(join(HERE, 'assets', 'ru.probes.json'), JSON.stringify(asset, null, 2))
   console.log(

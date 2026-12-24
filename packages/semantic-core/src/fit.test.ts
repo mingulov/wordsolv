@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { rankCandidates, resolvePriorLambda, scoreCandidates, type FitObservation } from './fit'
+import { rankCandidates, scoreCandidates, type FitObservation } from './fit'
 import { RankCache } from './ranks'
 import { parseVectors, serializeVectors } from './vectors'
 import { mulberry32 } from './random'
-import type { ProviderProfile } from './types'
 
 /**
  * Words on a line: index 0..7 evenly spaced on a semicircle, so "nearness" is
@@ -26,7 +25,7 @@ function line(): ReturnType<typeof parseVectors> {
  * `ranks.test.ts`'s `asymmetric()`), so predicted ranks are exact and hand-computable
  * rather than merely ordered. Frequency order == index order (a most frequent .. f least).
  *
- * Predicted ranks, verified against `RankCache` directly (ts-node, see task-4-report.md):
+ * Predicted ranks:
  *   from a (index 0): [a:1, b:2, c:3, d:4, e:5, f:6]
  *   from d (index 3): [a:3, b:2, c:4, d:1, e:5, f:6]
  * Neither array coincides with the other's claimed-rank scenarios below at every index,
@@ -48,7 +47,7 @@ function asymmetricSix(): ReturnType<typeof parseVectors> {
  * from a different probe word's own neighbourhood, kept only if "far" (> 40% of the
  * universe) — proportionally the same regime as the live 59-observation session that
  * exposed this defect (every observed rank 815..18822 out of a ~21000 word universe, none
- * inside the top 300; see BENCHMARKS.md's "live-play defect" section).
+ * inside the top 300).
  */
 function farObservationFixture(): {
   vs: ReturnType<typeof parseVectors>
@@ -117,19 +116,9 @@ describe('scoreCandidates', () => {
       'b',
     ])
 
-    // The prior is scale-relative: it is added only after every raw fit value is divided by
-    // their own mean across all 6 candidates (see scoreCandidates), so it means the same
-    // thing regardless of how tight or spread the raw fit values are. Raw fit values here
-    // (lambda=0) are [0.5180580787960469, 0.16791774106369495, 0.0521885635791827,
-    // 0.009958608898623468, 0, 0.0066482300143542485]; their mean (the normalising scale) is
-    // 0.12579520372531702, so b's normalised fit loss is 0.16791774106369495 /
-    // 0.12579520372531702 = 1.3348501062914574 and e's is 0 / 0.12579520372531702 = 0. At
-    // lambda=1 the prior (ln(2)=0.693147 for b, ln(5)=1.609438 for e) is not yet large enough
-    // to close that 1.33-point normalised-fit gap, so 'e' still wins (loss 1.609 < 2.028) --
-    // demonstrating normalisation is not merely cosmetic, unlike the pre-fix additive prior,
-    // which flipped the order already at lambda=1. lambda=2 is large enough to overtake it:
-    //   loss'(b) = 1.3348501062914574 + 2*ln(2) = 2.7211444674113476
-    //   loss'(e) = 0                  + 2*ln(5) = 3.2188758248682006
+    // The fit is divided by its mean over all six words, 0.12579520372531702, before the bonus is added:
+    //   loss(b) = 0.16791774106369495 / 0.12579520372531702 + 2*ln(2) = 2.7211444674113476
+    //   loss(e) = 0                                         + 2*ln(5) = 3.2188758248682006
     const withPrior = scoreCandidates(vs, cache, observations, 2)
     expect(withPrior[1]).toBeCloseTo(2.7211444674113476, 9)
     expect(withPrior[4]).toBeCloseTo(3.2188758248682006, 9)
@@ -150,62 +139,6 @@ describe('rankCandidates', () => {
   it('omits excluded indices and respects the limit', () => {
     const scores = Float64Array.from([5, 1, 3, 2])
     expect(rankCandidates(scores, new Set([1]), 2)).toEqual([3, 2])
-  })
-})
-
-// Finding 3: priorLambda should vary with the number of informative
-// (vectorised, rank-bearing) observations, via an optional schedule on the
-// profile, rather than being a single constant.
-describe('resolvePriorLambda', () => {
-  const base: ProviderProfile = {
-    id: 'test',
-    language: 'ru',
-    feedback: 'rank',
-    lexicon: { pos: 'noun', lemmaOnly: true, foldYo: true },
-    rankUniverse: 21000,
-    informativeRankLimit: 300,
-    priorLambda: 0.1,
-    exploreThreshold: 500,
-  }
-
-  it('returns priorLambda unchanged when no schedule is present (backward compatible)', () => {
-    expect(resolvePriorLambda(base, 0)).toBe(0.1)
-    expect(resolvePriorLambda(base, 1)).toBe(0.1)
-    expect(resolvePriorLambda(base, 100)).toBe(0.1)
-  })
-
-  it('returns priorLambda unchanged for an empty schedule array', () => {
-    expect(resolvePriorLambda({ ...base, priorLambdaSchedule: [] }, 1)).toBe(0.1)
-  })
-
-  it('applies the first breakpoint whose maxObservations covers the count', () => {
-    const profile: ProviderProfile = {
-      ...base,
-      priorLambdaSchedule: [
-        { maxObservations: 2, lambda: 0.02 },
-        { maxObservations: 4, lambda: 0.05 },
-      ],
-    }
-    expect(resolvePriorLambda(profile, 1)).toBe(0.02)
-    expect(resolvePriorLambda(profile, 2)).toBe(0.02)
-    expect(resolvePriorLambda(profile, 3)).toBe(0.05)
-    expect(resolvePriorLambda(profile, 4)).toBe(0.05)
-  })
-
-  it('falls through to priorLambda beyond the last breakpoint', () => {
-    const profile: ProviderProfile = {
-      ...base,
-      priorLambdaSchedule: [{ maxObservations: 2, lambda: 0.02 }],
-    }
-    expect(resolvePriorLambda(profile, 5)).toBe(0.1)
-  })
-
-  it('treats zero observations as covered by the smallest breakpoint', () => {
-    const profile: ProviderProfile = {
-      ...base,
-      priorLambdaSchedule: [{ maxObservations: 1, lambda: 0.02 }],
-    }
-    expect(resolvePriorLambda(profile, 0)).toBe(0.02)
   })
 })
 
@@ -230,7 +163,7 @@ describe('fit formula verification', () => {
     expect(scores[3]).toBeCloseTo(0.2402265069591007, 9)
     expect(vs.words[rankCandidates(scores, new Set(), 1)[0]]).toBe('d')
 
-    // Sabotage-verified (task-4-report.md): forcing weight=1 for every observation makes
+    // Checked: forcing weight=1 for every observation makes
     // 'd' and 'b' land on the exact same total loss (0.4804530139182014 each -- the two
     // observations' contributions simply swap between them), and the ascending-index
     // tie-break in rankCandidates then picks 'b' instead of 'd'. This assertion catches
@@ -292,37 +225,19 @@ describe('fit formula verification', () => {
   })
 })
 
-// Live-play defect (see BENCHMARKS.md's "live-play defect" section): a real 59-observation
-// Contexto session (secret "чайник"), every observed rank far from the secret (815..18822 out
-// of a ~21000 word universe, none inside the top 300), put the true answer at #1327 under the
-// pre-fix additive prior — even the schedule's smallest lambda (0.02) completely dominated the
-// vanishingly small fit differences that far-only evidence produces, collapsing the ranking to
-// plain frequency (pool) order. `scoreCandidates` must not do this: a fixed, non-scale-relative
-// prior is the root cause, so the regression pins that the prior's effect stays proportionate
-// to the fit term's own scale no matter how far the evidence is.
-describe('regression: far-only observations must not collapse to pool order (live-play defect)', () => {
+// In a real game (answer "чайник", 59 words with numbers from 815 to 18,822) the answer was at place 1,327 of our list,
+// because the bonus for frequent words had a fixed size and the differences between far words are tiny.
+describe('far words only', () => {
   it('recovers a non-frequent secret from only far observations; a fixed-magnitude prior alone would not', () => {
     const { vs, cache, secretIndex, observations } = farObservationFixture()
-    // Sanity-check the fixture itself before trusting the assertions below: 8 genuinely far
-    // observations (see farObservationFixture), not e.g. 0 due to an unrelated future change.
     expect(observations.length).toBe(8)
 
-    // lambda=0.02 is the shipped schedule's own lowest breakpoint (dict/assets/profiles.json)
-    // — exactly what a real session with zero *informative* observations resolves to (as this
-    // synthetic all-far one would), and the value the live session above actually ran at.
     const scores = scoreCandidates(vs, cache, observations, 0.02)
 
-    // The defect signature: an unnormalised prior swamps the tiny far-observation fit
-    // differences, so the ranking degenerates to pure pool order — the lowest indices, in
-    // ascending order. (Reverting the normalisation in scoreCandidates reproduces exactly
-    // `top5 === [0, 1, 2, 3, 4]` and pushes the secret to position 971 in this fixture —
-    // verified by hand while developing this test, not asserted here since asserting against
-    // the buggy behaviour directly would defeat the point of a regression test.)
+    // Without the division by the mean, the most frequent words come first and the answer is at place 971.
     const top5 = rankCandidates(scores, new Set(), 5)
     expect(top5).not.toEqual([0, 1, 2, 3, 4])
 
-    // The real signal must survive: the secret should rank well inside the top of 2000
-    // candidates, not be buried near the bottom the way the additive prior buries it.
     const position = rankCandidates(scores, new Set(), vs.words.length).indexOf(secretIndex) + 1
     expect(position).toBeLessThanOrEqual(10)
   })

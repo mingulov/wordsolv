@@ -1,7 +1,9 @@
 import { Component, type ReactNode } from 'react'
 import { en } from '../i18n/en'
 import { ru } from '../i18n/ru'
+import { copyText } from '../state/clipboard'
 import { downloadOwnData } from '../state/ownData'
+import { bugReport, noteError } from '../state/report'
 import { loadSettings } from '../state/settingsStore'
 
 /** Shown instead of a blank page when the app crashes. It must not depend on anything that may be broken. */
@@ -10,6 +12,10 @@ export class CrashPage extends Component<{ children: ReactNode }, { error: unkno
 
   static getDerivedStateFromError(error: unknown): { error: unknown } {
     return { error: error ?? 'unknown error' }
+  }
+
+  componentDidCatch(error: unknown): void {
+    noteError(error)
   }
 
   render(): ReactNode {
@@ -27,6 +33,7 @@ export class CrashPage extends Component<{ children: ReactNode }, { error: unkno
         <div className="row">
           <button data-testid="crash-reload" onClick={restart}>{t['crash.reload']}</button>
           <button data-testid="crash-download" onClick={downloadOwnData}>{t['data.download']}</button>
+          <button data-testid="crash-report" onClick={() => void copyText(bugReport())}>{t['about.report']}</button>
         </div>
         <p className="dim">{String(error)}</p>
       </div>
